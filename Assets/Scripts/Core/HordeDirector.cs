@@ -76,7 +76,11 @@ public sealed class HordeDirector : MonoBehaviour
     public string Objective=>Current switch
     {
         HordeEvent.BloodMoon=>"Undead speed +25%  •  Kill score ×3",
-        HordeEvent.ToxicFog=>Age<4.5f?"Gas is rising — reach a high stone bridge!":InGas(player!=null?player.transform.position:Vector3.zero)?"GAS EXPOSURE — CLIMB TO HIGH GROUND!":"Low alleys are poisoned • High ground is safe",
+        HordeEvent.ToxicFog => Age < 4.5f
+            ? (HasRefuge ? "Gas is rising. Head for the stone bridge." : "Gas is rising. Leave the low alleys.")
+            : InGas(player != null ? player.position : Vector3.zero)
+                ? "GAS EXPOSURE • CLIMB TO HIGH GROUND"
+                : "Low alleys are poisoned • High ground is safe",
         HordeEvent.CursedTotem=>Totem!=null&&!Totem.IsBroken?$"Smash the obelisk • {Mathf.CeilToInt(Totem.HealthFraction*100)}% • Nearby dead are immortal":"Curse broken • Finish the wave",
         _=>""
     };
@@ -91,8 +95,6 @@ public sealed class HordeDirector : MonoBehaviour
     System.Random random;
     float damageTick;
     bool announced;
-    Camera fogCamera;
-    DepthTextureMode previousDepth;
     bool gobletUsed;
     HordeGoblet.Site gobletSite;
     bool gobletSiteFound;
@@ -105,7 +107,7 @@ public sealed class HordeDirector : MonoBehaviour
         random=new System.Random(Environment.TickCount);
         var json=Resources.Load<TextAsset>("Horde/Arena");
         if(json!=null)arena=JsonUtility.FromJson<Arena>(json.text);
-        CacheBridgeDecks();
+        if (GameManager.instance.Mode == GameMode.EndlessHorde) CacheBridgeDecks();
     }
     public void BeginWave(int wave)
     {
@@ -173,8 +175,6 @@ public sealed class HordeDirector : MonoBehaviour
     void BuildFog()
     {
         if(arena?.lanes==null)return;
-        fogCamera=Camera.main;
-        if(fogCamera!=null){previousDepth=fogCamera.depthTextureMode;fogCamera.depthTextureMode|=DepthTextureMode.Depth;}
         // Authored passage data, sampled onto the current navigation surface.
         // Limit coverage to the low half of the village. Elevated decks remain safe.
         foreach(var source in arena.lanes)
@@ -186,18 +186,25 @@ public sealed class HordeDirector : MonoBehaviour
             fog.Add(lane);
             visuals.Add(HordeVFX.Gas(lane,transform));
         }
+        if (fog.Count > 0) visuals.Add(HordeVFX.GroundMist(fog, transform));
         FindRefuge();
     }
     void FindRefuge()
     {
-        float best=float.PositiveInfinity;
-        var path=new NavMeshPath();
-        foreach(var point in bridges)
+        float best = float.PositiveInfinity;
+        var path = new NavMeshPath();
+        if (player == null || !NavMesh.SamplePosition(player.position, out var start, 2f, NavMesh.AllAreas)) return;
+        foreach (var point in bridges)
         {
-            if(InGas(point)||player!=null&&(!NavMesh.CalculatePath(player.position,point,NavMesh.AllAreas,path)||path.status!=NavMeshPathStatus.PathComplete))continue;
-            float distance=player!=null?(point-player.position).sqrMagnitude:0;
-            if(distance>=best)continue;
-            best=distance;Refuge=point;HasRefuge=true;
+            if (InGas(point) || !NavMesh.CalculatePath(start.position, point, NavMesh.AllAreas, path) ||
+                path.status != NavMeshPathStatus.PathComplete) continue;
+            var corners = path.corners;
+            float distance = 0f;
+            for (int i = 1; i < corners.Length; i++) distance += Vector3.Distance(corners[i - 1], corners[i]);
+            if (distance >= best) continue;
+            best = distance;
+            Refuge = point;
+            HasRefuge = true;
         }
     }
     void CacheBridgeDecks()
@@ -263,7 +270,6 @@ public sealed class HordeDirector : MonoBehaviour
         if(Totem!=null){Totem.gameObject.SetActive(false);Destroy(Totem.gameObject);Totem=null;}
         foreach(var go in visuals)if(go!=null){go.SetActive(false);Destroy(go);}
         visuals.Clear();
-        if(fogCamera!=null){fogCamera.depthTextureMode=previousDepth;fogCamera=null;}
     }
     void OnDisable(){ClearWave();MoonBlend=0;}
 }

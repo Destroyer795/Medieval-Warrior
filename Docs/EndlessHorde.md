@@ -46,7 +46,7 @@ HUD rule/objective panel and a warning cue. Boss announcements retain their own 
 | Event | Rules and counterplay |
 |---|---|
 | Blood Moon | All undead navigation and charge movement gain exactly 25% speed. Kill score gains a separate ×3 multiplier, preserving combo and boss bonuses. Only the eye atlas region glows red. Fog and sunlight blend toward crimson without removing ambient readability. |
-| Toxic Fog | Low, verified village passages fill with animated green gas. A 4.5s warning precedes damage; exposure checks run twice per second. Gas uses each passage's local floor height and a 1.45m damaging layer. Elevated decks are safe. A reachable stone bridge receives a direction/distance guide. |
+| Toxic Fog | Low village passages fill with drifting green mist over a visible ground layer. A 4.5s warning precedes damage. Gas uses the local floor height and checks exposure twice per second. Leave the low alleys for clear ground. When an existing bridge deck is reachable, the guide points to it. |
 | Cursed Totem | A chamfered, rune-carved basalt obelisk rises over 3.2s in a reachable space with navigation clearance. Enemies within 12m cannot die to weapons, burn, bleed or a Bloater's self-detonation. Violet tethers show lethal-hit protection. Strike the 18-health obelisk with sword or arrows; destruction immediately breaks protection. The objective has its own collider/health and never counts as a zombie. |
 
 Hazard damage, warning clocks, rune emergence, projectiles and ribbons use scaled
@@ -69,21 +69,21 @@ Rebuild passage data after changing/revalidating the village layout:
 python Tools/ArtPipeline/horde_arena.py
 ```
 
-The exporter consumes the existing `ArtSource/Buildings/slope-audit.json` and building
-mesh manifest. Runtime probes resolve the current NavMesh heights. Bridge keys refer
-to imported mesh IDs, preserving the existing prefab/scene GUIDs and architecture.
-No rendering presets, texture resolutions, mesh detail or shadow settings are reduced.
+The exporter reads the village slope audit and building mesh manifest. Runtime
+probes resolve current NavMesh heights and check whether an existing deck has a
+complete walking route from the knight.
 
-Particles have a 55-per-passage limit; chains use 15-point timed ribbons; cluster
-volleys have a 24-live-volley safety budget. Shared materials avoid per-hit material
-instances. The only scene-wide bridge scan happens once during match preparation;
-combat and hazard checks do not enumerate the environment every frame.
+Particles have a 55-per-passage limit, and the ground mist uses one shared mesh
+for the wave. Chains use 15-point timed ribbons. Cluster volleys have a 24-live-volley
+budget. The scene-wide bridge scan happens once during Horde preparation. The two
+mist layers use the camera's existing depth buffer and the ground mesh is released
+with the event.
 
 ## Verification
 
 `HordeOverhaulSmoke` runs through real menu loading, twelve wave starts, three
 successive drafts, capped-table drafting, actual contact procs, local gas exposure,
-bridge safety, and all eight archetypes under the curse. It also fires a ballistic
+bridge guidance, and all eight archetypes under the curse. It also fires a ballistic
 arrow and performs a sword query against the objective, then checks cleanup.
 The normal full smoke suite includes this review in its Endless Horde section.
 

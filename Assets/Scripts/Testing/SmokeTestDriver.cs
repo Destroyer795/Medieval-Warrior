@@ -70,6 +70,21 @@ public partial class SmokeTestDriver : MonoBehaviour
         var savedMode = GameSettings.Mode;
         var savedDiff = GameSettings.Difficulty;
         GameSettings.Difficulty = Difficulty.Knight;
+        if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-mwSprintReview")>=0)
+        {
+            yield return Wait(2.5f);GameSettings.Mode=GameMode.EndlessHorde;
+            FindFirstObjectByType<MainController>().StartGame();
+            float deadline=Time.realtimeSinceStartup+90;
+            while((GameManager.instance==null||GameManager.instance.State!=GameManager.MatchState.Playing)&&Time.realtimeSinceStartup<deadline)yield return null;
+            var knight=FindFirstObjectByType<PlayerControlSpeed>();
+            Check(knight!=null&&ZombieSpawner.Instance!=null,"live battle loaded for stride review");
+            if(knight!=null&&ZombieSpawner.Instance!=null)
+            {
+                yield return ReviewLiveChase(knight);
+                yield return ReviewRevenants(knight,knight.GetComponent<PlayerHealth>());
+            }
+            Finish(savedMode,savedDiff);yield break;
+        }
         if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-mwReadabilityReview") >= 0)
         {
             yield return Wait(2.5f);
@@ -1198,6 +1213,76 @@ public partial class SmokeTestDriver : MonoBehaviour
         Check(meshes.All(mesh=>mesh==null),"expired acid objects release their unique surface meshes");
     }
 
+    IEnumerator ReviewLiveChase(PlayerControlSpeed knight)
+    {
+        var target=knight.transform.position;
+        if(!UnityEngine.AI.NavMesh.SamplePosition(target,out var end,2,UnityEngine.AI.NavMesh.AllAreas))
+        {Check(false,"knight stands in a reachable chase lane");yield break;}
+        for(int i=0;i<24;i++)
+        {
+            Vector3 approach=Quaternion.Euler(0,i*15,0)*knight.transform.forward;
+            if(!UnityEngine.AI.NavMesh.SamplePosition(end.position+approach*10,out var start,2,UnityEngine.AI.NavMesh.AllAreas)||
+               UnityEngine.AI.NavMesh.Raycast(start.position,end.position,out _,UnityEngine.AI.NavMesh.AllAreas))continue;
+            var enemy=Instantiate(ZombieSpawner.Instance.zombiePrefab,start.position,Quaternion.LookRotation(-approach)).GetComponent<EnemyController>();
+            enemy.Init(ZombieType.Walker,false,false);
+            var visual=enemy.GetComponent<RevenantVisual>();var anim=enemy.GetComponent<Animator>();
+            anim.cullingMode=AnimatorCullingMode.AlwaysAnimate;
+            var ball=visual.Body.bones.First(b=>b.name=="Base HumanLLegDigit11");
+            bool held=false;int contacts=0,pairs=0;float drift=0,peak=0,until=Time.realtimeSinceStartup+8;
+            Vector3 anchor=Vector3.zero;
+            while(enemy!=null&&Time.realtimeSinceStartup<until&&(contacts<4||pairs<6))
+            {
+                lateCheck=()=>{
+                    var state=anim.GetCurrentAnimatorStateInfo(0);
+                    float phase=Mathf.Repeat(state.normalizedTime-RevenantAsset.LeftContactPhase,1);
+                    bool down=enemy.GaitSpeed>=visual.Form.compactSpeed&&state.IsName("Locomotion")&&!anim.IsInTransition(0)&&phase>.025f&&phase<.255f;
+                    if(down&&!held){contacts++;anchor=ball.position;}
+                    if(down&&held){pairs++;drift=Mathf.Max(drift,Vector3.ProjectOnPlane(ball.position-anchor,Vector3.up).magnitude);}
+                    peak=Mathf.Max(peak,enemy.GaitSpeed);held=down;
+                };
+                yield return null;
+            }
+            lateCheck=null;
+            Check(contacts>=2&&pairs>=2&&peak>=visual.Form.compactSpeed&&drift<.05f,
+                $"live NavMesh chase reaches {peak:F2} m/s, {contacts} forefoot plants drift at most {drift*100:F1} cm");
+            Destroy(enemy.gameObject);yield return null;yield break;
+        }
+        Check(false,"village has an unobstructed ten-metre chase lane");
+    }
+
+    void ReviewSprintTravel(EnemyController enemy,RevenantVisual visual,Animator anim)
+    {
+        var form=visual.Form;var root=enemy.transform;
+        var origin=root.position;float scale=root.lossyScale.z;
+        var toes=new[]{visual.Body.bones.First(b=>b.name=="Base HumanLLegDigit11"),
+            visual.Body.bones.First(b=>b.name=="Base HumanRDigit11")};
+        const float dt=1f/90f;
+        foreach(float speed in new[]{form.compactSpeed,(form.compactSpeed+form.runSpeed)*.5f,form.runSpeed*1.25f})
+        {
+            root.position=origin;enemy.SyncLocomotion(dt);
+            anim.Play("Locomotion",0,0);anim.Update(0);
+            var anchors=new Vector3[2];var wasDown=new bool[2];float worst=0;int plants=0;
+            for(int frame=0;frame<125;frame++)
+            {
+                root.position+=root.forward*(speed*scale*dt);
+                enemy.SyncLocomotion(dt);anim.Update(dt);
+                float time=anim.GetCurrentAnimatorStateInfo(0).normalizedTime;
+                for(int leg=0;leg<2;leg++)
+                {
+                    float phase=Mathf.Repeat(time-RevenantAsset.LeftContactPhase+leg*.5f,1);
+                    bool down=phase>.025f&&phase<RevenantAsset.ContactDuration-.025f;
+                    var ball=toes[leg].position;
+                    if(down&&!wasDown[leg]){anchors[leg]=ball;plants++;}
+                    if(down)worst=Mathf.Max(worst,Vector3.ProjectOnPlane(ball-anchors[leg],Vector3.up).magnitude);
+                    wasDown[leg]=down;
+                }
+            }
+            Check(plants>=4&&worst<.025f*scale,$"{form.type} planted forefoot drifts {worst*100:F1} cm at {speed*scale:F2} m/s");
+        }
+        root.position=origin;enemy.SyncLocomotion(dt);enemy.SyncLocomotion(dt);
+        Check(anim.GetFloat("Speed")==0,form.type+" stops stepping when travel stops");
+    }
+
     IEnumerator ReviewRevenants(PlayerControlSpeed player,PlayerHealth health)
     {
         var flags=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic;
@@ -1232,6 +1317,7 @@ public partial class SmokeTestDriver : MonoBehaviour
                     Check(e.GetComponent<Animator>().avatar!=null&&!e.GetComponent<Animator>().avatar.isHuman&&e.GetComponent<Animator>().runtimeAnimatorController==visual.Form.controller,
                         kind+" uses the new generic skeletal clips without humanoid retarget conflicts");
                     var anim=e.GetComponent<Animator>();anim.cullingMode=AnimatorCullingMode.AlwaysAnimate;
+                    ReviewSprintTravel(e,visual,anim);
                     var foot=visual.Body.bones.First(b=>b.name=="Base HumanRFoot");var arm=visual.SwordHand;var pelvis=visual.Body.bones.First(b=>b.name=="Base HumanPelvis");
                     anim.SetFloat("Speed",3.8f);anim.SetFloat("MoveMul",1);anim.Play("Locomotion",0,0);anim.Update(0);
                     var footBefore=e.transform.InverseTransformPoint(foot.position);float footTravel=0;
@@ -1334,19 +1420,22 @@ public partial class SmokeTestDriver : MonoBehaviour
                     // This assertion measures a standing actor, independently
                     // of the run/attack sample clocks above and terrain IK order.
                     anim.SetFloat("Speed",0);anim.SetFloat("MoveMul",1);anim.Play("Locomotion",0,0);anim.Update(0);
-                    yield return null;
-                    var skin=visual.Body.sharedMesh;var points=skin.vertices;var weights=skin.boneWeights;
-                    var matrices=visual.Body.bones.Select((b,i)=>b.localToWorldMatrix*skin.bindposes[i]).ToArray();float soleY=float.PositiveInfinity;
-                    for(int i=0;i<points.Length;i++)
+                    lateCheck=()=>
                     {
-                        var w=weights[i];string boneName=RevenantVisual.Roster.bones[w.boneIndex0];
-                        if(points[i].y>=.11f||!(boneName.Contains("Foot")||boneName.EndsWith("Digit11")))continue;
-                        var p=points[i];var q=matrices[w.boneIndex0].MultiplyPoint3x4(p)*w.weight0+matrices[w.boneIndex1].MultiplyPoint3x4(p)*w.weight1+matrices[w.boneIndex2].MultiplyPoint3x4(p)*w.weight2+matrices[w.boneIndex3].MultiplyPoint3x4(p)*w.weight3;
-                        soleY=Mathf.Min(soleY,q.y);
-                    }
-                    float clearance=soleY-(e.transform.position.y+visual.Grounding.BodyOffset);
-                    Check(visual.Grounding.HasGround&&Mathf.Abs(clearance)<.06f*e.transform.localScale.y,
-                        kind+" standing soles reach the physical floor (clearance "+clearance.ToString("F3")+"m)");
+                        var skin=visual.Body.sharedMesh;var points=skin.vertices;var weights=skin.boneWeights;
+                        var matrices=visual.Body.bones.Select((b,i)=>b.localToWorldMatrix*skin.bindposes[i]).ToArray();float soleY=float.PositiveInfinity;
+                        for(int i=0;i<points.Length;i++)
+                        {
+                            var w=weights[i];string boneName=RevenantVisual.Roster.bones[w.boneIndex0];
+                            if(points[i].y>=.11f||!(boneName.Contains("Foot")||boneName.EndsWith("Digit11")))continue;
+                            var p=points[i];var q=matrices[w.boneIndex0].MultiplyPoint3x4(p)*w.weight0+matrices[w.boneIndex1].MultiplyPoint3x4(p)*w.weight1+matrices[w.boneIndex2].MultiplyPoint3x4(p)*w.weight2+matrices[w.boneIndex3].MultiplyPoint3x4(p)*w.weight3;
+                            soleY=Mathf.Min(soleY,q.y);
+                        }
+                        float clearance=soleY-(e.transform.position.y+visual.Grounding.BodyOffset);
+                        Check(visual.Grounding.HasGround&&Mathf.Abs(clearance)<.06f*e.transform.localScale.y,
+                            kind+" standing soles reach the physical floor (clearance "+clearance.ToString("F3")+"m)");
+                    };
+                    yield return null;
                     var zones=e.GetComponentsInChildren<RevenantHitZone>();
                     Check(zones.Length==9&&zones.All(z=>z.GetComponent<Collider>().isTrigger),kind+" has query-only arm, leg and head hit volumes");
                     var armZone=zones.First(z=>z.name=="Hit zone RArmForearm").GetComponent<Collider>();Physics.SyncTransforms();

@@ -67,6 +67,17 @@ public static class RevenantReview
                 foreach(var b in baked){b.skin.enabled=true;UnityEngine.Object.DestroyImmediate(b.go);UnityEngine.Object.DestroyImmediate(b.mesh);}
             }
             var actors=new List<GameObject>();
+            var lane=new GameObject("Stride reference marks");
+            var paint=new Material(floor){color=new Color(.33f,.32f,.29f)};
+            for(int mark=0;mark<17;mark++)
+            {
+                var line=GameObject.CreatePrimitive(PrimitiveType.Quad);
+                line.transform.SetParent(lane.transform,false);
+                line.transform.localRotation=Quaternion.Euler(90,0,0);
+                line.transform.localScale=new Vector3(3,.024f,1);
+                line.GetComponent<Renderer>().sharedMaterial=paint;
+            }
+            lane.SetActive(false);
             foreach(var form in data.forms)
             {
                 UnityEngine.Random.InitState(17+(int)form.type);
@@ -86,6 +97,24 @@ public static class RevenantReview
                 Check(form.helmets!=null&&form.helmets.Length==3&&form.helmets.All(m=>m!=null&&m.vertexCount>400),form.type+": three fitted interchangeable helmet silhouettes");
                 if(RevenantVisual.Armed(form.type))Check(form.swords!=null&&form.swords.Length==3&&form.swords.All(m=>m!=null&&m.vertexCount>400),form.type+": three palm-mounted sword variants");
                 Check(mesh.uv2.Any(uv=>Mathf.Abs(uv.x-12)<.1f),form.type+": trousers have their own color channel");
+                foreach(var level in new[]{form.mesh,form.lod1,form.lod2})
+                {
+                    var tiles=level.uv2;var bind=level.vertices;
+                    var triangles=level.triangles;
+                    bool dressedLegs=form.type==ZombieType.Walker||form.type==ZombieType.Runner;
+                    if(dressedLegs)
+                    {
+                        bool enclosed=true;
+                        for(int i=0;i<triangles.Length&&enclosed;i+=3)
+                        {
+                            int a=triangles[i],b=triangles[i+1],c=triangles[i+2];
+                            enclosed=tiles[a].x!=0||Mathf.Max(bind[a].y,Mathf.Max(bind[b].y,bind[c].y))>=.755f;
+                        }
+                        Check(enclosed,level.name+": hose and turnshoes cover the lower-leg skin");
+                    }
+                    if(RevenantVisual.Armed(form.type)||form.type==ZombieType.Brute)
+                        Check(tiles.Any(t=>t.x==16),level.name+": fitted mail standard survives at this distance");
+                }
                 Check(mesh.uv2.Count(uv=>Mathf.Abs(uv.x-4)<.1f)>100,form.type+": open mouth includes modeled enamel teeth");
                 Check(form.attacks.All(c=>Mathf.Abs(c.length-(ZombieTypes.Get(form.type).windup+.55f))<.02f),form.type+": clip contact/recovery timing matches brain");
                 var idle=form.controller.animationClips.First(c=>c.name.EndsWith("_Guard")||c.name=="Z_Idle");idle.SampleAnimation(actor,0);
@@ -162,12 +191,21 @@ public static class RevenantReview
                         maxRunBend=Mathf.Max(maxRunBend,Vector3.Angle(palm.TransformDirection(grip.distal),palm.position-palm.parent.position));
                     }
                     if(form.type==ZombieType.Runner||form.type==ZombieType.Brute||form.type==ZombieType.Bulwark)
-                        Capture(form.type+"-run-"+frame.ToString("D2"),new Vector3(3f,1.6f,3.7f),new Vector3(0,.88f,.13f),1.04f,440,520);
+                    {
+                        float stride=form.runSpeed*run.length;
+                        if(frame==0)
+                            for(int mark=0;mark<lane.transform.childCount;mark++)
+                                lane.transform.GetChild(mark).localPosition=new Vector3(0,.003f,(mark-6)*stride/4);
+                        var travel=Vector3.forward*(stride*frame/24);
+                        actor.transform.position=travel;lane.SetActive(true);
+                        Capture(form.type+"-run-"+frame.ToString("D2"),travel+new Vector3(4.2f,1.35f,1.9f),travel+new Vector3(0,.86f,.10f),1.04f,440,520);
+                        actor.transform.position=Vector3.zero;lane.SetActive(false);
+                    }
                 }
                 Check(farthest-nearest>1f&&forward-back>.12f,form.type+": running hand advances with the opposite foot");
                 Check(maxRunBend<56f,form.type+": running wrists stay within their anatomical bend limit");
                 float loopAngle=0,loopPosition=0;
-                foreach(var clip in form.controller.animationClips.Where(c=>c.name.EndsWith("_Guard")||c.name.EndsWith("_Walk")||c.name.EndsWith("_Run")))
+                foreach(var clip in form.controller.animationClips.Where(c=>c.name.EndsWith("_Guard")||c.name.EndsWith("_Walk")||c.name.EndsWith("_Run")||c.name.EndsWith("_CompactRun")))
                 {
                     clip.SampleAnimation(actor,0);var rotation=visual.Body.bones.Select(b=>b.localRotation).ToArray();var position=visual.Body.bones.Select(b=>b.localPosition).ToArray();
                     clip.SampleAnimation(actor,clip.length);
@@ -260,16 +298,26 @@ public static class RevenantReview
             Capture("roster",new Vector3(0,3.2f,16),new Vector3(0,1.8f,0),2.35f,2400,900);
             foreach(var actor in actors)actor.SetActive(false);
             var palettes=new HashSet<int>();
+            var apronOptions=new HashSet<float>();var hoodOptions=new HashSet<float>();
+            var dressBlock=new MaterialPropertyBlock();
             for(int i=0;i<8;i++)
             {
                 UnityEngine.Random.InitState(55+i*107);
                 var actor=UnityEngine.Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(RevenantBuilder.Source));actor.transform.position=Vector3.right*(i-3.5f)*.83f;
                 var visual=RevenantVisual.Install(actor,ZombieType.Walker);actor.GetComponent<Animator>().enabled=false;
+                visual.Body.GetPropertyBlock(dressBlock);
+                apronOptions.Add(dressBlock.GetFloat("_WearApron"));hoodOptions.Add(dressBlock.GetFloat("_WearHood"));
                 visual.Form.controller.animationClips.First(c=>c.name.EndsWith("_Guard")).SampleAnimation(actor,0);palettes.Add(visual.OutfitPalette);
             }
             Check(palettes.Count>=4,"Spawned crowd retains independently colored, varied historical dye combinations");
+            Check(apronOptions.Count==2&&hoodOptions.Count==2,"Civilian spawns vary the cut of the outfit independently of dye");
+            foreach(var civilian in data.forms.Where(f=>f.type==ZombieType.Walker||f.type==ZombieType.Runner))
+                foreach(var mesh in new[]{civilian.mesh,civilian.lod1,civilian.lod2})
+                    Check(mesh.uv2.Any(uv=>uv.x==14)&&mesh.uv2.Any(uv=>uv.x==15),
+                        civilian.type+" apron and hood survive at "+mesh.name);
             Capture("outfit-variety",new Vector3(0,2.2f,12),new Vector3(0,.98f,0),1.38f,2400,900);
             UnityEngine.Object.DestroyImmediate(floor);
+            UnityEngine.Object.DestroyImmediate(paint);UnityEngine.Object.DestroyImmediate(lane);
         }
         finally
         {

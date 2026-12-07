@@ -8,14 +8,14 @@ are evaluated offline into the new generic clips.
 
 | Form | Model and role |
 |---|---|
-| Walker | Decayed anatomy, torn burial clothing, clouded eye, claw attacks. |
-| Runner | Leaner silhouette and hooked hands; keeps the existing unpredictable rear-attack AI. |
+| Walker | Long, belted wool tunic, fitted sleeves, hose and leather turnshoes. A work apron and shoulder hood vary independently at spawn. |
+| Runner | Short, vented tunic and shorter sleeves over hose. A forward-set chest and low alternating hands give the flank attack a distinct silhouette. |
 | Brute | Broader torso, layered shoulder armor and anatomical bracers; charges and slams. |
 | Spitter | Gaunt body, distended infected throat, hunched gait and a bile-expulsion animation. |
 | Bloater | Asymmetric distended abdomen and infected skin; keeps its proximity/death explosion. |
 | Warlord | Crowned sallet, ruined armor, crimson mantle and a larger sword with downward strikes; retains charge, enrage and summoning. |
-| Swordsman | Fitted breastplate, sallet, greaves and boots, palm-gripped sword; alternates cuts and thrusts. |
-| Bulwark | Armored sword fighter with a bowed oak heater, arched iron rim, boss and rear grip; guards frontal weapon contacts. |
+| Swordsman | Riveted cloth-faced coat of plates over a belted arming skirt, with greaves, boots and a palm-gripped sword. |
+| Bulwark | Broad cloth-faced armor, iron shoulder defenses and a bowed oak heater with a rear grip. |
 
 ## Anatomy, clothing and surfaces
 
@@ -74,13 +74,28 @@ irregular enamel teeth, retracted gums, sunken cheeks and regional injuries.
 Rounded deltoids, thicker neck transitions, independent chest/waist/limb mass and
 a smaller trouser seat improve the silhouettes. Cuirasses use continuous oval
 cross-sections, a tapered waist, lower armholes and separate shoulder bridges.
-Longer torn trousers follow both thigh and calf weights; half sleeves follow
-upper-arm weights rather than remaining attached to the chest.
+The tailor fits each garment to the visible anatomical mesh and sewn underlayers
+in the rig's rest pose. The waist follows the pelvis and the lower gores blend
+onto the moving thighs. A bent elbow or knee carries its sleeve or hose through
+the same local bone weights as the underlying skin. The apron is tucked into
+the girdle, and the separate hood spreads over the shoulders below the head.
+
+The belted wool tunic, hood and hose draw on the fourteenth-century Bocksten
+outfit. The textile shell and grouped fasteners of the Swordsman and Bulwark
+draw on the Chalcis coat of plates, dated about 1400.
+[Halland Museum, Bocksten clothing](https://www.museumhalland.se/en/the-bocksten-man/the-bocksten-mans-outfit/) ·
+[The Metropolitan Museum of Art, Coat of Plates](https://www.metmuseum.org/art/collection/search/34331).
 
 Eight dye combinations pair faded woad blue, madder red, ochre, moss green,
-plum and undyed linen with contrasting trousers/facings. Primary linen uses atlas
-tile 1, trousers tile 12 and facing tile 13; a brighter neutral textile base keeps
-the dyes visible under night lighting. Vertex grime and high roughness remain.
+plum and undyed linen with contrasting trousers/facings. Outer wool uses atlas
+tile 1, trousers tile 12 and facing tile 13. Cloth slots 14 and 15 sample the
+same facing swatch and independently control the work apron and hood at every
+LOD, including their shadows. The textile atlas carries wool twill, plain
+weave, uneven yarn, abrasion and dye mottling. Diffuse light and tangent normals
+describe the fabric and tarnished fasteners without direct specular highlights.
+The four armored forms wear a mail collar with alternating interlocked links
+baked into the albedo and normal atlas. Its drape follows the neck, shoulders
+and upper breast. The collar, rivets, hose and turnshoes share the body draw.
 Tint application is bounded to each tile, so hair tint cannot darken wounds or
 garment facings.
 
@@ -101,15 +116,18 @@ Unity; the mesh import uses their exact inverse bind matrices. Torso cross-secti
 keep one anatomical forward axis, avoiding shearing at the old rig's slanted neck.
 Limb segments and four normalized influences fit the body to the skeleton.
 
-`RevenantAnimationBuilder` bakes **60 generic skeletal clips**.
+`RevenantAnimationBuilder` bakes **68 generic skeletal clips**.
 
 - Five attacks each for Walker, Runner and Brute, including diagonal claws,
   backhands, rising rakes, left hooks and two-handed grabs or slams. Armed forms
   use four sword attacks. Spitters have three retches and Bloaters have four
   fuse poses. Windups and torso turns vary by strike. Hermite paths carry
   continuous velocity through contact and into recovery.
-- Idle/guard, walk and run for each form, preserving the source motion's weight
-  transfer, knee bend, pelvis motion and asymmetrical arm movement.
+- Idle/guard, walk, compact run and extended sprint for each form. Both running
+  strides have the same contact timing. A bent supporting knee takes the weight,
+  the heel lifts at push-off, and the opposite knee drives up through flight.
+  The Runner completes a stride in 0.55 seconds, the heavy forms in 0.69 seconds
+  and the others in 0.61 seconds at their authored speeds.
 - Two shared authored falls, forward and backward, preserving joint articulation.
 
 Runtime curves are reduced after baking with 120Hz comparisons to the dense
@@ -122,14 +140,14 @@ The editable Blender actions retain their dense keys.
 The capture stage evaluates the source humanoid Avatar with Playables at 60Hz,
 then bakes ordinary bone position and rotation curves. Weapon grips and combat
 timing are layered onto that motion. Walking soles are corrected against the
-actual skinned mesh. Blend thresholds are measured from supporting-foot velocity,
-and playback cadence follows navigation speed and character scale. Walk and run
-each use one complete stride. The opposite ankle drives each arm swing relative
-to the shoulder. Runners spend more of the cycle in flight. Brutes and Bloaters
-carry their weight lower on bent knees with a wider stance. Random starting phases
-avoid synchronized crowds. At runtime, two nonallocating floor rays correct the
-visible rig against terrain; a leg solve handles different floor heights while
-retaining authored swing lift. Far meshes skip the leg solve.
+actual skinned mesh. Each run plants the ball of the foot for 32% of a stride.
+Its backwards travel during contact equals the root's forward travel. The brain
+reads horizontal displacement after navigation, crowd collision and scripted
+movement, then accounts for character scale. Zombies lengthen their stride
+between the two runs and increase cadence above the extended sprint's authored
+speed. At close range the grounding solver also holds the planted forefoot in
+world space while steering. The trailing foot releases before swing. Far meshes
+use the baked plants without the additional leg solve.
 
 Each attack picks a different style from the previous attack and rolls its
 playback speed. The Animator and brain advance at that rate through the authored
@@ -143,9 +161,12 @@ account for its larger stature. Navigation remains the movement authority.
 The reviewed joint-frame samples can be transferred into the `.blend` using
 `revenant_actions.py`. It conjugates Unity bind-to-pose matrices into Blender axes,
 then keys each rig's local pose. The actions remain editable and named by form.
-The `.blend` stores 74 rig actions, including the shared falls on each rig. The
+The `.blend` stores 82 rig actions, including the shared falls on each rig. The
 source audit samples idle, walk, run, attack and death playback against Unity's
 exported joint frames. The scene range includes the entire longest action.
+
+Watch the Runner, Brute and Bulwark at the authored stride cadence in the
+[Unity chase preview](Chase-preview.mp4).
 
 Saved views: [roster](Preview.png), [back and trouser fit](Back-preview.png),
 [groom](Hair-preview.png), [modeled injury](Injury-preview.png),
@@ -195,13 +216,22 @@ Run these from the project root, using Blender 4.5 LTS and Unity 6000.3:
 
 1. In Unity, run **Medieval Warrior > Revenants > Export animation skeleton**
    (`RevenantBuilder.ExportRig` in batch mode).
-2. Run Blender with `--background --python Tools/ArtPipeline/revenants.py`.
+2. Run Blender with `--background --python Tools/ArtPipeline/revenants.py`,
+   then `--background --python-exit-code 1 --python Tools/ArtPipeline/revenant_wardrobe.py`.
+   The second command refits the garments, saves the compressed editable master
+   and appends weighted panels to each body LOD. It can be repeated on its own.
+   To refresh only the cloth swatches, run `python Tools/ArtPipeline/revenant_textiles.py`
+   with NumPy and Pillow installed.
 3. Run **Revenants > Import Blender roster** (`RevenantBuilder.Build`). This
    imports all three mesh levels, PBR textures, controllers and clips, and updates
 the spawn prefab and gameplay scene reference. Mesh regeneration explicitly uploads
 all vertex streams while retaining asset GUIDs; controllers are updated in place.
 4. Run Blender with `--background --python Tools/ArtPipeline/revenant_actions.py`
    to attach the exported actions to the editable source and render the lineup.
+   On an already dressed and action-equipped master, append
+   `-- --gaits-only --skip-render` to refresh the walk/run actions and packed
+   textile maps. This also writes the Blender pose audit to
+   `Artifacts/Revenants/gait-validation.json`.
 5. Run **Revenants > Review roster** (`RevenantReview.Run`) for front, head,
    strike and lineup renders and a pose/mesh report. `RevenantBuilder.BuildAndSmoke`
    runs import, authoring review and the full game smoke test together.

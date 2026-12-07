@@ -34,8 +34,11 @@ Details: [character and Blender pipeline](ArtSource/Marchwarden/README.md),
 [Runner behavior](Docs/RunnerBehavior.md), [damage continuity](Docs/DamageContinuity.md),
 [acid and grips](Docs/AcidAndGrips.md).
 
-The [Revenants Blender source and combat pipeline](ArtSource/Revenants/README.md)
-documents the new undead models, rig, attack timing, shield counterplay and rebuild steps.
+The undead pursue with distinct chase cycles. Civilian Walkers and Runners
+wear belted wool tunics, hose and turnshoes, with optional work aprons and
+shoulder hoods. Armored fighters wear mail collars and the Swordsman and
+Bulwark have riveted, textile-covered coats of plates.
+[Revenants models, motion and rebuild guide](ArtSource/Revenants/README.md)
 
 The focused 240-frame editor sample during the performance pass reduced mean frame
 time from **24.82 ms to 14.65 ms**. See the measured conditions and component timings

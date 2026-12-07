@@ -77,13 +77,23 @@ See the [startup profile and reproduction steps](validation/2026-11-17-startup-p
 The shipped enemies use `Resources/Revenants/Revenant.prefab`, installed by
 `RevenantVisual` during `EnemyController.Init`. The original prefab is an authoring
 reference. Eight forms share a 55-bone rig, four skin materials, optional hair,
-and two reduced distance meshes. The models and 74 editable rig actions live in
+and two reduced distance meshes. The models and 82 editable rig actions live in
 `ArtSource/Revenants/Revenants.blend`.
 
 `RevenantMotionCapture` evaluates source humanoid motion offline.
-`RevenantAnimationBuilder` writes 60 generic clips and updates controllers in place
-to preserve GUIDs. Playback cadence follows measured stance velocity and agent
-speed. `RevenantGrounding` corrects the visible rig against physical floors.
+`RevenantAnimationBuilder` writes 68 generic clips. Compact and extended runs
+share a contact phase, so Mecanim can vary stride length across pursuit speeds.
+`EnemyController.SyncLocomotion` measures actual root travel after collision and
+applies scale-corrected blend weights and cadence. `RevenantGrounding` anchors
+the supporting forefoot through turns. Run `SmokeTest.RunBatch -mwSprintReview`
+to measure planted-foot drift on a live chase and at three speeds for each form.
+
+`Tools/ArtPipeline/revenant_wardrobe.py` fits the belted tunics, hoods, hose,
+turnshoes and mail collars to the Blender rest meshes. It exports them inside
+all three body LODs. Civilian apron and hood choices use the body's existing
+material property block. The atlas carries separate wool, facing and mail
+relief. The source guide includes the museum references and rebuild order.
+[Revenants authoring guide](../ArtSource/Revenants/README.md)
 
 `revenant_dread.py` adds recessed mouths, individual worn teeth, garment facings,
 three fitted helmet silhouettes and three sword profiles. All sword options use
@@ -157,7 +167,7 @@ settings without overwriting the next scene's menu lighting.
 
 ### Defend the Castle
 
-Defend starts at a match-owned outer gatehouse joined to the front curtain. The wall walk has a resupply station at each end and a stone cradle at the central opening. Both staircases descend behind the doors. The outer structure owns its swinging leaves and stays in place after the breach. A one-second shot frames the entering horde and returns the player to their current position.
+Defend starts at a match-owned outer gatehouse joined to the front curtain. The wall walk has a resupply station at each end and a stone cradle at the central opening. Both staircases descend behind the doors. The outer structure owns its swinging leaves and stays in place after the breach. The breach shot pulls back from the doors as they open one after the other. A localized hinge cue runs between the fracture and the paired stops. The horde enters once there is clearance, then the camera returns to the knight.
 
 The inner `KeepGate` follows the Keep prefab’s `Double Door Frame` in `Background`. Its melee approach, village deployments and artillery stations share a complete NavMesh path with the original village start. The exterior approach must cross the physical outer threshold and enter that connected area. A sample at the old siege road marker alone cannot validate that route.
 
@@ -167,7 +177,13 @@ The inner `KeepGate` follows the Keep prefab’s `Double Door Frame` in `Backgro
 | Knight | 540 | 1,000 |
 | Warlord | 480 | 850 |
 
-The outer assault starts in the field and grows over 125 seconds. A reinforcement column arrives at 90 seconds. If the outer gate breaks, the 100-second inner clock starts after the cinematic. Regular inner reinforcements use connected ground on the front of the Keep and the open frontage. At 68 seconds the Warlord joins with two Bulwarks and two Swordsmen. A reachable knight can draw the attack away from the gates. Spitters can still bombard the steps from their firing positions.
+The outer assault rises from graves across the field and along both flanks. Spawn sites are checked for a clear route to the wall. Pressure grows over 125 seconds, with a rush of reinforcements at 90 seconds. If the outer gate breaks, attackers pass through the arch, spread across the road, and join the village NavMesh at clear points along the route. The 100-second inner clock starts after the cinematic. Reinforcements keep coming through the open frontage and rise from connected lanes around the Keep. At 68 seconds the Warlord joins with two Bulwarks and two Swordsmen. A knight in the outer approach can physically intercept enemies, and a braced shield can stop attackers at the Keep. Spitters bombard the Keep steps from their firing positions.
+
+`SiegeGateFace` samples reachable points on the physical doors. Every melee zombie within reach can keep striking until the gate breaks. Each blow checks distance, facing and solid cover again at the animation's contact time. The accepted contact drives damage, splinters and an oak thud at the door. The sound bank has two damped oak impacts and a heavier wood fracture at the breach. Rebuild the cues with `python Tools/ArtPipeline/keep_impact.py Assets/Resources/Audio`.
+
+`RevenantCrowd` checks room for each spawn and sweeps the solid body radii along movement. Exterior rushes, NavMesh movement and combat shoves stop at another body. Melee attacks and charges test reach and cover at contact. Spitter projectiles stop at the first solid surface, and walls block splash, pool damage and Bloater blasts. The HUD identifies acid exposure and blast damage when they hurt the knight.
+
+During a siege, the detached ground march sweeps a capsule against the doorway and chooses forward steps through gaps in the crowd. On the village NavMesh, movement clears the same body check before it moves the character. A short crowd probe drives the bracing pose when a zombie is blocked. The rise animation reserves its grave, times the hand plant to bursts of dust and soil, then enables the collider and starts locomotion at the grounded spawn point.
 
 `ExplosiveBarrel` positions come from the village lane survey in `Resources/Horde/Arena.json`. The search leaves clearance along intersecting routes. A sword stroke or arrow consumes the barrel once. Enemies within 5.5 metres and in line of sight take damage with distance falloff. Survivors stagger and move back along the NavMesh. Two `FireBrazier` components flank the approach. Within three metres, a draw picks up fire and keeps it through release. Each new draw checks its own position. A frontal shield stops the advance at contact, and the bash can displace several enemies in its forward cone.
 

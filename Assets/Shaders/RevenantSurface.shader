@@ -14,6 +14,8 @@ Shader "Medieval Warrior/Revenant PBR"
         _ClothTint("Cloth variation",Color)=(1,1,1,1)
         _TrouserTint("Trouser variation",Color)=(.58,.55,.45,1)
         _FacingTint("Garment facing variation",Color)=(.70,.57,.35,1)
+        _WearApron("Working apron",Range(0,1))=1
+        _WearHood("Shoulder hood",Range(0,1))=1
         _MetalTint("Weathered metal variation",Color)=(1,1,1,1)
         _HairTint("Hair variation",Color)=(1,1,1,1)
         _Blood0("Blood contact 0",Vector)=(0,0,0,0)
@@ -33,7 +35,7 @@ Shader "Medieval Warrior/Revenant PBR"
         sampler2D _MainTex,_NormalAtlas,_SurfaceAtlas,_SkinTex,_SkinNormal;
         fixed4 _Color,_EmissionColor,_SkinTint,_ClothTint,_TrouserTint,_FacingTint,_MetalTint,_HairTint;
         float4 _Blood0,_Blood1,_Blood2,_BloodNormal0,_BloodNormal1,_BloodNormal2;
-        float _BloodMoon;
+        float _BloodMoon,_WearApron,_WearHood;
         struct Input { float2 uv_MainTex; float tile; float4 color:COLOR;float3 worldPos; };
         float3 Blood(float3 color,float3 positionWS,float4 site,float4 facing)
         {
@@ -57,12 +59,19 @@ Shader "Medieval Warrior/Revenant PBR"
         void surf(Input IN,inout SurfaceOutput o)
         {
             float id=floor(IN.tile+.1);
+            // Optional cloth panels share the facing swatch and the body draw.
+            // The generated shadow pass clips the same panels as the color pass.
+            if(id>15.5)id=14; // mail standard
+            else if(id>13.5)
+            {
+                clip((id>14.5?_WearHood:_WearApron)-.5);
+                id=13;
+            }
             float2 cell=float2(fmod(id,4),floor(id/4));
             float2 local=IN.uv_MainTex*3;
             float2 uv=(cell+frac(local)*.974+.013)/4;
             float2 dx=ddx(local)*.2435,dy=ddy(local)*.2435;
             fixed4 albedo=tex2Dgrad(_MainTex,uv,dx,dy);
-            fixed4 spec=tex2Dgrad(_SurfaceAtlas,uv,dx,dy);
             float3 n=tex2Dgrad(_NormalAtlas,uv,dx,dy).rgb*2-1;
             o.Albedo=albedo.rgb*IN.color.rgb*_Color.rgb;
             o.Normal=normalize(float3(n.xy*.65,n.z));
@@ -90,5 +99,5 @@ Shader "Medieval Warrior/Revenant PBR"
         }
         ENDCG
     }
-    FallBack "Standard"
+    FallBack "Diffuse"
 }

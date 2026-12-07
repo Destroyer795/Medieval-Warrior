@@ -46,6 +46,8 @@ Material:
     m_Ints: []
     m_Floats:
     - _BloodMoon: 0
+    - _WearApron: 1
+    - _WearHood: 1
     m_Colors:
     - _Blood0: {r: 0, g: 0, b: 0, a: 0}
     - _Blood1: {r: 0, g: 0, b: 0, a: 0}

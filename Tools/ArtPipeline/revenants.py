@@ -11,6 +11,8 @@ from pathlib import Path
 from mathutils import Vector, Matrix
 
 ROOT=Path(__file__).resolve().parents[2]
+sys.path.insert(0,str(ROOT/'Tools/ArtPipeline'))
+from revenant_textiles import mail, swatch
 SOURCE=ROOT/'ArtSource/Revenants'
 OUT=ROOT/'Tools/ArtPipeline/Revenants'
 TEXTURES=ROOT/'Assets/Resources/Revenants/Textures'
@@ -41,7 +43,8 @@ palette=[('Necrotic skin',(.47,.50,.41),0,.88),('Burial linen',(.67,.64,.57),0,.
  ('Exposed bone',(.68,.61,.43),0,.76),('Splintered oak',(.27,.18,.10),0,.85),
  ('Tarnished bronze',(.32,.25,.14),.30,.94),('Clouded eyes',(.38,.37,.31),0,.90),('Matted hair',(.16,.11,.075),0,.98),('Scalp stubble',(.12,.10,.075),0,.98),
  ('Clotted blood',(.12,.012,.009),0,.98),('Exposed muscle',(.34,.065,.048),0,.94),
- ('Trouser linen',(.59,.57,.51),0,.98),('Faded facing',(.72,.68,.57),0,.98)]
+ ('Trouser linen',(.59,.57,.51),0,.98),('Faded facing',(.72,.68,.57),0,.98),
+ ('Riveted mail',(.43,.43,.40),.35,.96)]
 materials=[];rng=np.random.default_rng(518);tile=512;size=tile*4
 albedo=np.ones((size,size,4),dtype=np.float32)
 normal=np.ones_like(albedo);normal[:,:,:3]=(.5,.5,1)
@@ -57,11 +60,8 @@ for i,(name,col,metal,rough) in enumerate(palette):
         creases=np.maximum(0,grains-1.4)
         height+=veins*.009-creases*.012;tone-=veins*.12+creases*.07
     elif i in (1,12,13):
-        weave=np.sin(x*math.tau*112)*np.cos(y*math.tau*112)
-        height=weave*.008+grains*.0018
-        dirt=(np.sin(x*31+np.sin(y*19)*2)*np.sin(y*27+x*7)+1)*.5
-        stains=np.maximum(0,np.sin(x*13+np.sin(y*23)*1.7)*np.cos(y*17-x*5))
-        tone=.90+weave*.018+grains*.012+dirt*.04-stains*.06
+        tone,height=swatch(i,tile)
+    elif i==14:tone,height=mail(tile)
     elif i in (2,6):
         pits=np.maximum(0,grains-1.2);height=grains*.002-pits*.010;tone=.91+grains*.012-pits*.045
         for k in range(30):

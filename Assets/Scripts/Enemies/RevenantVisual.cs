@@ -147,6 +147,8 @@ public sealed class RevenantVisual : MonoBehaviour
         block.SetColor("_ClothTint",outfits[OutfitPalette,0]);
         block.SetColor("_TrouserTint",outfits[OutfitPalette,1]);
         block.SetColor("_FacingTint",outfits[OutfitPalette,2]);
+        block.SetFloat("_WearApron",Random.value<(type==ZombieType.Runner?.23f:.54f)?1f:0f);
+        block.SetFloat("_WearHood",Random.value<(type==ZombieType.Runner?.38f:.62f)?1f:0f);
         block.SetColor("_SkinTint",Color.Lerp(new Color(.87f,.94f,.86f),new Color(1.06f,.92f,.86f),Random.value));
         block.SetColor("_MetalTint",Color.Lerp(new Color(.68f,.74f,.78f),new Color(1.05f,.88f,.65f),Random.value));
         Body.SetPropertyBlock(block);

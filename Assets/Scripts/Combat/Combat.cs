@@ -2,6 +2,28 @@ using UnityEngine;
 
 public static class Combat
 {
+    static readonly RaycastHit[] damageCover = new RaycastHit[24];
+
+    internal static bool ClearDamagePath(Vector3 from, Vector3 to, Transform source = null,
+        Transform target = null, bool bodiesBlock = false)
+    {
+        Vector3 offset = to - from;
+        float length = offset.magnitude;
+        if (length < .001f) return true;
+        int count = Physics.RaycastNonAlloc(from, offset / length, damageCover, length,
+            ~0, QueryTriggerInteraction.Ignore);
+        if (count == damageCover.Length) return false;
+        for (int i = 0; i < count; i++)
+        {
+            var hit = damageCover[i].transform;
+            if ((source != null && hit.IsChildOf(source)) || (target != null && hit.IsChildOf(target))) continue;
+            if (!bodiesBlock && (hit.GetComponentInParent<EnemyController>() != null ||
+                hit.GetComponentInParent<PlayerHealth>() != null)) continue;
+            return false;
+        }
+        return true;
+    }
+
     // Area damage: hurts the knight AND other zombies (lure Bloaters into crowds).
     public static void Explode(Vector3 center, float radius, float damage, EnemyController source, Color tint)
     {
@@ -12,11 +34,17 @@ public static class Combat
         if (player != null)
         {
             float d = Vector3.Distance(player.transform.position + Vector3.up, center);
-            if (d < radius)
+            if (d < radius && ClearDamagePath(center, player.transform.position + Vector3.up,
+                source != null ? source.transform : null, player.transform))
             {
                 var ph = player.GetComponent<PlayerHealth>();
                 float falloff = 1f - Mathf.Clamp01(d / radius) * 0.6f;
-                if (ph != null) ph.TakeDamage(damage * falloff, source != null ? source.transform : null, 10f * falloff, true);
+                if (ph != null)
+                {
+                    float before = ph.currentHealth;
+                    ph.TakeDamage(damage * falloff, source != null ? source.transform : null, 10f * falloff, true);
+                    if (ph.currentHealth < before) GameHUD.Announce("Bloater blast", new Color(1, .55f, .22f));
+                }
             }
             FX.Shake(Mathf.Lerp(1f, 0.2f, Mathf.Clamp01(d / (radius * 4f))));
         }
@@ -28,7 +56,8 @@ public static class Combat
         {
             if (z == null || z == source || z.IsDead) continue;
             Vector3 to = z.transform.position + Vector3.up - center;
-            if (to.magnitude > radius) continue;
+            if (to.magnitude > radius || !ClearDamagePath(center, center + to,
+                source != null ? source.transform : null, z.transform)) continue;
             float falloff = 1f - Mathf.Clamp01(to.magnitude / radius) * 0.5f;
             z.TakeDamage(damage * 0.25f * falloff, to.normalized, 9f * falloff);
             if (z.IsDead) killed++;

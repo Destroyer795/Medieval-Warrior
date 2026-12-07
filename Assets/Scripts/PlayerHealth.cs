@@ -154,9 +154,15 @@ public class PlayerHealth : MonoBehaviour
     }
 
     // Damage over time (acid pools): no hurt sound/knockback spam.
+    float nextAcidWarning;
     public void TakeBurn(float amount)
     {
-        if (isDead || Time.time < InvulnerableUntil) return;
+        if (isDead || amount <= 0f || Time.time < InvulnerableUntil) return;
+        if (Time.time >= nextAcidWarning)
+        {
+            nextAcidWarning = Time.time + 3f;
+            GameHUD.Announce("Standing in acid", new Color(.7f, .93f, .29f));
+        }
         Apply(amount);
     }
 

@@ -39,6 +39,7 @@ public class GameHUD : MonoBehaviour
 
     // feedback
     RectTransform bannerRoot, toastRoot, feedRoot;
+    CanvasGroup breachMatte;
     TextMeshProUGUI bannerTitle, bannerSub, fpsText, hintText;
     CanvasGroup hintPanel;
     float bannerTimer, bannerDuration, hintTimer = 14f;
@@ -61,7 +62,8 @@ public class GameHUD : MonoBehaviour
 
     public static void Banner(string title, string subtitle, float duration)
     {
-        if (instance == null || (instance.gm != null && instance.gm.Mode == GameMode.DefendTheCastle &&
+        if (instance == null || instance.gm?.Outer?.Cinematic == true ||
+            (instance.gm != null && instance.gm.Mode == GameMode.DefendTheCastle &&
             Time.time < instance.gateWarningUntil)) return;
         instance.bannerTitle.text = title;
         instance.bannerSub.text = subtitle;
@@ -70,6 +72,12 @@ public class GameHUD : MonoBehaviour
         instance.bannerSub.gameObject.SetActive(!string.IsNullOrEmpty(subtitle));
         instance.bannerDuration = instance.bannerTimer = duration;
         instance.bannerRoot.gameObject.SetActive(true);
+    }
+
+    internal static void BeginSiegeBreach()
+    {
+        if (instance == null) return;
+        instance.bannerRoot.gameObject.SetActive(false);
     }
 
     internal static void GateWarning()
@@ -439,6 +447,22 @@ public class GameHUD : MonoBehaviour
         bannerSub.fontSizeMax = 32;
         bannerRoot.gameObject.SetActive(false);
 
+        var matte = UIKit.Rect("Breach cinema matte", root).Fill();
+        breachMatte = matte.gameObject.AddComponent<CanvasGroup>();
+        breachMatte.alpha = 0f;
+        breachMatte.blocksRaycasts = false;
+        breachMatte.interactable = false;
+        foreach (int edge in new[] { 0, 1 })
+        {
+            var bar = UIKit.Img(matte, null, Color.black, edge == 0 ? "Lower band" : "Upper band");
+            bar.raycastTarget = false;
+            bar.rectTransform.anchorMin = new Vector2(0f, edge);
+            bar.rectTransform.anchorMax = new Vector2(1f, edge);
+            bar.rectTransform.pivot = new Vector2(.5f, edge);
+            bar.rectTransform.anchoredPosition = Vector2.zero;
+            bar.rectTransform.sizeDelta = new Vector2(0f, 58f);
+        }
+
         var toasts = UIKit.VList(combatRoot, 6, null, TextAnchor.LowerCenter);
         toastRoot = (RectTransform)toasts.transform;
         toastRoot.Place(new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 115), new Vector2(900, 300));
@@ -597,6 +621,9 @@ public class GameHUD : MonoBehaviour
     {
         if (cam == null) cam = Camera.main;
         float dt = Time.unscaledDeltaTime;
+        bool breachShot = gm?.Outer?.Cinematic == true;
+        if (breachMatte != null && (breachShot || breachMatte.alpha > 0))
+            breachMatte.alpha = Mathf.MoveTowards(breachMatte.alpha, breachShot ? 1f : 0f, dt * 8f);
         if (gm != null && gm.LastStand != null)
         {
             bool cinematic = gm.LastStand.RevealingGrave || gm.State == GameManager.MatchState.Dawn || gm.State == GameManager.MatchState.Won;
@@ -604,7 +631,7 @@ public class GameHUD : MonoBehaviour
         }
         else if (gm != null && gm.Outer != null)
         {
-            combatGroup.alpha = gm.Outer.Cinematic ? 0f : 1f;
+            combatGroup.alpha = breachShot ? 0f : 1f;
         }
         else if (gm != null && gm.Mode == GameMode.EndlessHorde)
         {

@@ -38,30 +38,40 @@ public class BileGlob : MonoBehaviour
 
     void Update()
     {
+        if (Time.deltaTime <= 0f) return;
         velocity += Physics.gravity * Time.deltaTime;
         Vector3 step = velocity * Time.deltaTime;
         transform.Rotate(400f * Time.deltaTime, 220f * Time.deltaTime, 0f);
-        foreach (var hit in Physics.RaycastAll(transform.position, step.normalized, step.magnitude + 0.15f, ~0, QueryTriggerInteraction.Ignore))
+        var hits = Physics.RaycastAll(transform.position, step.normalized, step.magnitude + .06f, ~0, QueryTriggerInteraction.Ignore);
+        System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+        foreach (var hit in hits)
         {
             if (owner != null && hit.transform.IsChildOf(owner.transform)) continue;
             if (hit.collider.GetComponentInParent<EnemyController>() != null) continue;
-            Splash(hit.point);
+            Splash(hit.point, hit.normal);
             return;
         }
         transform.position += step;
     }
 
-    void Splash(Vector3 at)
+    void Splash(Vector3 at, Vector3 normal)
     {
         AudioManager.PlayAt("splat", at, 1f);
         FX.Blood(at, Vector3.up, 2f);
         var player = GameObject.FindWithTag("Player");
-        if (player != null && Vector3.Distance(player.transform.position + Vector3.up * 0.9f, at) < 2.1f)
+        if (player != null && Vector3.Distance(player.transform.position + Vector3.up * 0.9f, at) < 2.1f &&
+            Combat.ClearDamagePath(at + normal * .045f, player.transform.position + Vector3.up * .85f,
+                owner != null ? owner.transform : null, player.transform))
         {
             var ph = player.GetComponent<PlayerHealth>();
-            if (ph != null) ph.TakeDamage(damage, owner != null ? owner.transform : null, 0f);
+            if (ph != null)
+            {
+                float before = ph.currentHealth;
+                ph.TakeDamage(damage, owner != null ? owner.transform : null, 0f);
+                if (ph.currentHealth < before) GameHUD.Announce("Acid splash", new Color(.7f, .93f, .29f));
+            }
         }
-        AcidPool.Create(at, 1.7f, damage * 0.6f, 4.5f);
+        AcidPool.Create(at + normal * .035f, 1.7f, damage * 0.6f, 4.5f);
         Destroy(gameObject);
     }
 }
@@ -80,7 +90,7 @@ public class AcidPool : MonoBehaviour
 
     public static AcidPool Create(Vector3 at, float radius, float dps, float life)
     {
-        at = GroundBelow(at);
+        at = GroundBelow(at, .18f);
         if (puddleMaterial == null) puddleMaterial = Resources.Load<Material>("FX/AcidPuddle");
         var go = new GameObject("Acid Pool");
         go.transform.position = at;
@@ -98,9 +108,9 @@ public class AcidPool : MonoBehaviour
     }
 
     // the ground under a point, ignoring characters (otherwise the pool lands on someone's head)
-    public static Vector3 GroundBelow(Vector3 at)
+    public static Vector3 GroundBelow(Vector3 at, float overhead = 3f)
     {
-        var hits = Physics.RaycastAll(at + Vector3.up * 3f, Vector3.down, 8f, ~0, QueryTriggerInteraction.Ignore);
+        var hits = Physics.RaycastAll(at + Vector3.up * overhead, Vector3.down, overhead + 5f, ~0, QueryTriggerInteraction.Ignore);
         System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
         foreach (var h in hits)
         {
@@ -128,7 +138,7 @@ public class AcidPool : MonoBehaviour
         var triangles = new System.Collections.Generic.List<int>();
         Vector3 Project(float x, float z)
         {
-            Vector3 ground = GroundBelow(transform.position + new Vector3(x, 0, z));
+            Vector3 ground = GroundBelow(transform.position + new Vector3(x, 0, z), .65f);
             return new Vector3(x, ground.y - transform.position.y + .018f, z);
         }
         vertices.Add(Project(0, 0)); uv.Add(Vector2.zero);
@@ -189,13 +199,16 @@ public class AcidPool : MonoBehaviour
 
     void Update()
     {
+        if (Time.deltaTime <= 0f) return;
         age += Time.deltaTime;
         if (age >= life) { Destroy(gameObject); return; }
         UpdateAppearance();
 
         var player = GameObject.FindWithTag("Player");
         if (player == null) return;
-        if (Contains(player.transform.position))
+        if (Contains(player.transform.position) &&
+            Combat.ClearDamagePath(transform.position + Vector3.up * .10f,
+                player.transform.position + Vector3.up * .16f, target: player.transform))
         {
             var ph = player.GetComponent<PlayerHealth>();
             if (ph != null) ph.TakeBurn(dps * Time.deltaTime);

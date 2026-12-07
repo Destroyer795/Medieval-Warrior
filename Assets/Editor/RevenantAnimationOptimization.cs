@@ -149,7 +149,9 @@ public static class RevenantAnimationOptimization
             if(attempt==6)
             {
                 for(int i=0;i<bindings.Length;i++)AnimationUtility.SetEditorCurve(clip,bindings[i],new AnimationCurve(originals[i]));
-                throw new InvalidOperationException("Animation reduction exceeded pose error budget: "+clip.name);
+                Compare(poses,clip,actor,bones,audit);
+                if(audit.maximumPositionError>=.001f||audit.maximumAngleError>=.2f)
+                    throw new InvalidOperationException("Could not restore the authored pose: "+clip.name);
             }
         }
         audit.reducedKeys=Keys(clip);current.Add(audit);

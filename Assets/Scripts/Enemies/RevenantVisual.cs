@@ -32,6 +32,7 @@ public sealed class RevenantVisual : MonoBehaviour
     internal Transform ArrowHead => headMount;
     internal MeshFilter ArrowHelmet => helmet != null && helmet.enabled ? helmet.GetComponent<MeshFilter>() : null;
     Transform leftUpper,leftFore,leftHand;
+    Transform rightUpper, rightFore;
     EnemyController brain;
     Animator rigAnimator;
     Camera view;
@@ -42,6 +43,14 @@ public sealed class RevenantVisual : MonoBehaviour
     Quaternion chestBeforeRecoil, upperBeforeGuard, foreBeforeGuard, handBeforeGuard;
     bool recoilApplied, guardApplied;
     float guardLowering;
+    float pressWeight, pressPhase, pressReach;
+    Vector3 pressDirection;
+    Quaternion chestBeforePress, headBeforePress, leftArmBeforePress, leftElbowBeforePress,
+        rightArmBeforePress, rightElbowBeforePress;
+    bool pressApplied;
+    bool riseApplied;
+    Quaternion leftPalmBeforeRise, rightPalmBeforeRise, pelvisBeforeRise;
+    Transform pelvis;
     int level;
     MeshRenderer hair,helmet,sword;
     bool hidden;
@@ -102,9 +111,12 @@ public sealed class RevenantVisual : MonoBehaviour
             visual.SwordHand=transforms["Base HumanRArmPalm"];
             visual.headMount=transforms["Base HumanHead"];
             visual.leftUpper=transforms["Base HumanLArmUpperarm"];visual.leftFore=transforms["Base HumanLArmForearm"];visual.leftHand=transforms["Base HumanLArmPalm"];
+            visual.rightUpper=transforms["Base HumanRArmUpperarm"];visual.rightFore=transforms["Base HumanRArmForearm"];
+            visual.pressPhase = Mathf.Repeat(root.GetInstanceID() * .732f, 2f * Mathf.PI);
             visual.brain=root.GetComponent<EnemyController>();
             visual.rigAnimator=root.GetComponent<Animator>();
             visual.chest=transforms["Base HumanRibcage"];
+            visual.pelvis=transforms["Base HumanPelvis"];
             visual.Grounding=root.GetComponent<RevenantGrounding>()??root.AddComponent<RevenantGrounding>();
             visual.Grounding.Bind(visual,transforms);
             visual.Injuries=root.GetComponent<RevenantInjuries>()??root.AddComponent<RevenantInjuries>();
@@ -184,8 +196,25 @@ public sealed class RevenantVisual : MonoBehaviour
     void Update()
     {
         if (!WillAnimate) return;
+        if (riseApplied)
+        {
+            pelvis.localRotation = pelvisBeforeRise;
+            leftHand.localRotation = leftPalmBeforeRise;
+            SwordHand.localRotation = rightPalmBeforeRise;
+            riseApplied = false;
+        }
         // Remove the previous frame's layers before Animator evaluation. Some
         // culled/transition frames do not update every authored Transform.
+        if (pressApplied)
+        {
+            chest.localRotation = chestBeforePress;
+            headMount.localRotation = headBeforePress;
+            leftUpper.localRotation = leftArmBeforePress;
+            leftFore.localRotation = leftElbowBeforePress;
+            rightUpper.localRotation = rightArmBeforePress;
+            rightFore.localRotation = rightElbowBeforePress;
+            pressApplied = false;
+        }
         if (guardApplied)
         {
             leftUpper.localRotation = upperBeforeGuard;
@@ -218,7 +247,13 @@ public sealed class RevenantVisual : MonoBehaviour
                 if(helmet!=null)helmet.enabled=level<2&&HelmetStyle>=0;
             }
         }
-        if (!CanAdjustPose || brain == null || brain.IsDead) return;
+        if (brain == null || brain.IsDead) return;
+        if (brain.SiegeRise >= 0f)
+        {
+            if (WillAnimate) PoseSiegeRise(brain.SiegeRise);
+            return;
+        }
+        if (!CanAdjustPose) return;
         // Match the authored charge/strike/fall while the overlay is absent.
         // Apply recovery before the shield solve so the shield stays outward.
         float phase=(Time.time-reactionAt)/.18f;
@@ -230,6 +265,91 @@ public sealed class RevenantVisual : MonoBehaviour
             chest.rotation=Quaternion.AngleAxis(recoil,reactionAxis)*chest.rotation;
         }
         if (Form.type == ZombieType.Bulwark) PoseLoweredShield();
+        PoseCrowdPressure();
+    }
+
+    void PoseCrowdPressure()
+    {
+        bool pressing = brain.PressingCrowd && !brain.IsAttacking && !brain.IsStaggered;
+        pressWeight = Mathf.MoveTowards(pressWeight, pressing ? 1f : 0f, Time.deltaTime * (pressing ? 6f : 12f));
+        if (pressWeight <= 0f || brain.IsAttacking || brain.IsStaggered) return;
+        if (pressing)
+        {
+            pressReach = brain.CrowdPressReach;
+            pressDirection = Vector3.Slerp(transform.forward, brain.CrowdPressDirection, .55f).normalized;
+        }
+        pressApplied = true;
+        chestBeforePress = chest.localRotation;
+        headBeforePress = headMount.localRotation;
+        leftArmBeforePress = leftUpper.localRotation;
+        leftElbowBeforePress = leftFore.localRotation;
+        rightArmBeforePress = rightUpper.localRotation;
+        rightElbowBeforePress = rightFore.localRotation;
+        float phase = Time.time * (4.5f + .22f * pressPhase) + pressPhase;
+        float strain = .5f + .5f * Mathf.Sin(phase);
+        Vector3 across = Vector3.Cross(Vector3.up, pressDirection).normalized;
+        chest.rotation = Quaternion.AngleAxis(pressWeight * (6f + 6f * strain), across) * chest.rotation;
+        headMount.rotation = Quaternion.AngleAxis(pressWeight * (-5f + 3f * Mathf.Sin(phase * 1.7f)), across) *
+                            headMount.rotation;
+
+        // The free arms alternate between bracing low and reaching forward.
+        // Keep swords down and shields on their supported wrist poses.
+        if (Form.type != ZombieType.Bulwark)
+            BraceArm(leftUpper, leftFore, leftHand, across, -1, strain);
+        if (!Armed(Form.type))
+            BraceArm(rightUpper, rightFore, SwordHand, across, 1, 1f - strain);
+    }
+
+    void BraceArm(Transform upper, Transform fore, Transform palm, Vector3 across, float side, float strain)
+    {
+        float size = transform.localScale.y;
+        Vector3 target = transform.position + Vector3.up * ((1.13f + .23f * strain) * size) +
+                         pressDirection * (pressReach * (.62f + .33f * strain)) + across * (side * .24f * size);
+        Vector3 elbow = transform.position + Vector3.up * (.95f * size) + across * (side * .64f * size);
+        PoseMath.Arm(upper, fore, palm, target, elbow, pressWeight * (.42f + .52f * strain));
+    }
+
+    void PoseSiegeRise(float phase)
+    {
+        pressApplied = riseApplied = true;
+        chestBeforePress = chest.localRotation;
+        headBeforePress = headMount.localRotation;
+        leftArmBeforePress = leftUpper.localRotation;
+        leftElbowBeforePress = leftFore.localRotation;
+        rightArmBeforePress = rightUpper.localRotation;
+        rightElbowBeforePress = rightFore.localRotation;
+        leftPalmBeforeRise = leftHand.localRotation;
+        rightPalmBeforeRise = SwordHand.localRotation;
+        pelvisBeforeRise = pelvis.localRotation;
+
+        float weight = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.67f, .98f, phase));
+        float lead = pressPhase < Mathf.PI ? -1f : 1f;
+        pelvis.rotation = Quaternion.AngleAxis(weight * (10f + 4f * lead), transform.right) * pelvis.rotation;
+        chest.rotation = Quaternion.AngleAxis(weight * (35f + 7f * Mathf.Sin(phase * 9f)), transform.right) * chest.rotation;
+        headMount.rotation = Quaternion.AngleAxis(weight * (-18f - 11f * Mathf.Sin(phase * 4f)), transform.right) *
+            headMount.rotation;
+        Plant(leftUpper, leftFore, leftHand, -1f);
+        if (!Armed(Form.type)) Plant(rightUpper, rightFore, SwordHand, 1f);
+
+        void Plant(Transform upper, Transform fore, Transform palm, float side)
+        {
+            float size = transform.localScale.y;
+            float delay = side == lead ? 0f : .10f;
+            float plant = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.08f + delay, .32f + delay, phase));
+            float pull = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.45f + delay, .75f + delay, phase));
+            Vector3 at = brain.SpawnFoot + transform.right * (side * .31f * size) +
+                transform.forward * (Mathf.Lerp(.52f, .25f, pull) * size);
+            at.y += size * (.08f + .17f * (1f - plant) + .28f * pull);
+            Vector3 elbow = upper.position + transform.right * (side * .37f * size) - transform.forward * .12f;
+            float influence = weight * plant;
+            if (influence < .01f) return;
+            PoseMath.Arm(upper, fore, palm, at, elbow, influence);
+            var grip = side < 0f ? Form.left : Form.right;
+            Quaternion groundPalm = transform.rotation *
+                Quaternion.Inverse(Quaternion.LookRotation(grip.distal, grip.dorsal));
+            palm.rotation = Quaternion.Slerp(palm.rotation,
+                PoseMath.WristRotation(fore, palm, groundPalm, grip.distal), influence);
+        }
     }
 
     void PoseLoweredShield()

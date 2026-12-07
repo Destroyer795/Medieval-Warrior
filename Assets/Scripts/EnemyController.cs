@@ -59,6 +59,12 @@ public class EnemyController : MonoBehaviour
 
     Animator animator;
     CapsuleCollider myCollider;
+    Vector3 solidPosition, emergeFoot;
+    bool solidPositionKnown;
+    internal bool SolidBody => !IsDead && isActiveAndEnabled && myCollider != null && myCollider.enabled;
+    internal float BodyRadius => (myCollider != null ? myCollider.radius : .32f) * transform.localScale.x;
+    internal float BodyHeight => (myCollider != null ? myCollider.height : 1.8f) * transform.localScale.y;
+    internal Vector3 SpawnFoot => state == State.Emerging ? emergeFoot : transform.position;
     NavMeshAgent navAgent;
     PlayerHealth playerHealth;
     CapsuleCollider playerCapsule;
@@ -76,6 +82,11 @@ public class EnemyController : MonoBehaviour
     public bool IsBleeding=>!IsDead&&Time.time<bleedUntil;
     public bool IsStaggered=>state==State.Staggered&&Time.time<staggerUntil;
     public bool IsAttacking=>state==State.Attack;
+    internal bool Emerging => state == State.Emerging;
+    internal float SiegeRise => Emerging && siegeGate != null ? stateTimer / emergeDuration : -1f;
+    internal bool PressingCrowd { get; private set; }
+    internal float CrowdPressReach { get; private set; }
+    internal Vector3 CrowdPressDirection { get; private set; }
     public float AttackElapsed => HasAttackMotion(state) ? stateTimer / AttackSpeed : stateTimer;
     public int AttackStyle { get; private set; } = -1;
     public float AttackSpeed { get; private set; } = 1f;
@@ -99,19 +110,22 @@ public class EnemyController : MonoBehaviour
     NavMeshPath runnerPath;
     OuterSiege outerOrder;
     bool outerAttackKnight;
-    bool outerGateCommitted, keepGateCommitted;
-    bool siegePrefersKnight;
-    float nextSiegeTargetCheck;
-    int outerLane;
-    float marchSpeed;
+    float breachSide, approachSide, approachDepth, stridePhase, surgeSpeed, fieldShoulder;
+    Vector3 previousGaitPosition;
+    internal float GaitSpeed {get;private set;}
     int outerStage;
+    bool crossingBreach, hasGateStance;
+    Vector3 gateStance;
+    Vector3 villageMerge;
+    float nextMergeProbe, nextNavProbe;
+    float nextStanceProbe;
+    internal float GateReach => type == ZombieType.Brute ? 1.38f : RevenantVisual.Armed(type) ? 1.24f : 1.05f;
+    internal float GateHitHeight => Mathf.Clamp(transform.localScale.y * 1.05f, .92f, 1.85f);
     internal bool SiegeEscort { get; set; }
-    float divertedUntil;
     Vector3 repelVelocity;
     KeepGate siegeGate;
     bool objectiveSwing;
     Vector3 bombardTarget;
-    bool IsBreacher => type == ZombieType.Walker || type == ZombieType.Brute || SiegeEscort;
 
     bool ShieldInLane(float reach)
     {
@@ -162,7 +176,11 @@ public class EnemyController : MonoBehaviour
         }
     }
 
-    void OnEnable() => All.Add(this);
+    void OnEnable()
+    {
+        previousGaitPosition=transform.position;GaitSpeed=0;
+        All.Add(this);
+    }
 
     void OnDisable()
     {
@@ -213,6 +231,7 @@ public class EnemyController : MonoBehaviour
         timeBetweenAttacks = Stats.cooldown;
         baseSpeed = Stats.speed * diff.enemySpeed * pressure.Speed * UnityEngine.Random.Range(0.9f, 1.12f);
         transform.localScale = Vector3.one * Stats.scale * (boss && t != ZombieType.Warlord ? 1.15f : 1f);
+        RememberSolidPosition();
 
         if (navAgent != null)
         {
@@ -224,11 +243,16 @@ public class EnemyController : MonoBehaviour
             navAgent.autoBraking = false;
             navAgent.avoidancePriority = UnityEngine.Random.Range(30, 70);
             navAgent.obstacleAvoidanceType = ObstacleAvoidanceType.MedQualityObstacleAvoidance;
+            if (siegeGate != null)
+            {
+                navAgent.updatePosition = false;
+                navAgent.radius = BodyRadius + .025f;
+            }
         }
 
         if (animator != null)
         {
-            if (pMoveMul) animator.SetFloat(hMoveMul, Stats.animSpeed);
+            if (pMoveMul) animator.SetFloat(hMoveMul, 1f);
             if (pAttackMul) animator.SetFloat(hAttackMul, 1f);
         }
         AttackStyle = -1;
@@ -250,6 +274,7 @@ public class EnemyController : MonoBehaviour
         groanTimer = UnityEngine.Random.Range(.5f,1.8f);
         groanIndex = UnityEngine.Random.Range(0, 3);
         lastPosition = transform.position;
+        previousGaitPosition=transform.position;GaitSpeed=0;
         runnerDecisionAt=runnerSideUntil=runnerWithdrawUntil=0;runnerSide=0;runnerEvadedSwing=-1;
 
         if (emerge) StartEmerging();
@@ -263,7 +288,15 @@ public class EnemyController : MonoBehaviour
 
     void Update()
     {
+        PressingCrowd = false;
         if (!initialised || IsDead) return;
+        TickBehaviour();
+        if(!IsDead&&duelist==null)SyncLocomotion(Time.deltaTime);
+    }
+
+    void TickBehaviour()
+    {
+        KeepBodiesApart();
         if (duelist != null)
         {
             if (duelist.CanFight)
@@ -276,15 +309,12 @@ public class EnemyController : MonoBehaviour
         if (awaitingRoyalVolley)
         {
             if (state == State.Emerging) UpdateEmerging();
-            else UpdateAnimator();
             return;
         }
         UpdateHordeEffects();
         UpdateBurning();
         if (IsDead) return;
         UpdateFlash();
-        UpdateAnimator();
-
         if (state == State.Emerging) { UpdateEmerging(); return; }
         UpdateVoice();
         if (outerOrder != null) { MarchOuter(); return; }
@@ -300,7 +330,7 @@ public class EnemyController : MonoBehaviour
                 Vector3 motion = repelVelocity * ((1 - Mathf.Exp(-9 * Time.deltaTime)) / 9);
                 if (NavMesh.Raycast(navAgent.nextPosition, navAgent.nextPosition + motion, out var edge, navAgent.areaMask))
                     motion = Vector3.ClampMagnitude(motion, Mathf.Max(0, edge.distance - .05f));
-                navAgent.Move(motion);
+                MoveSolidAgent(motion);
                 repelVelocity *= Mathf.Exp(-9 * Time.deltaTime);
             }
             if(Time.time>=staggerUntil)SetState(type==ZombieType.Spitter?State.Kite:State.Hunt);
@@ -311,10 +341,10 @@ public class EnemyController : MonoBehaviour
         if (type == ZombieType.Warlord && !enraged && HealthFraction < 0.5f) Enrage();
         if (enraged && Time.time > nextSummon) { Summon(2); nextSummon = Time.time + 18f; }
 
-        if (siegeGate != null)
+        if (siegeGate != null && (state == State.Hunt || state == State.Circle || state == State.Kite))
         {
-            if (IsBreacher && ShieldInLane(3f)) DivertToKnight();
-            if ((state == State.Hunt || state == State.Circle || state == State.Kite) && UpdateSiegeOrder()) return;
+            UpdateSiegeOrder();
+            return;
         }
 
         switch (state)
@@ -328,39 +358,56 @@ public class EnemyController : MonoBehaviour
         }
     }
 
-    internal void SetOuterOrder(OuterSiege outer, Vector3 start, int lane)
+    internal void SetOuterOrder(OuterSiege outer, Vector3 start, bool emerge = false)
     {
         navAgent.enabled = false;
-        transform.SetPositionAndRotation(start, Quaternion.LookRotation(-outer.Structure.Outward));
+        fieldShoulder = Mathf.Clamp(outer.Across(start) * .37f, -5f, 5f);
+        Vector3 heading = Flat(outer.ApproachPoint(fieldShoulder, -12f) - start);
+        transform.SetPositionAndRotation(start,
+            Quaternion.LookRotation(heading.sqrMagnitude > .01f && outer.Depth(start) < -13f ? heading : -outer.Structure.Outward));
+        previousGaitPosition=start;
+        RememberSolidPosition();
         outerOrder = outer;
-        outerLane = lane;
+        crossingBreach = false;
+        outerStage = 0;
+        approachSide = UnityEngine.Random.Range(-3.25f, 3.25f);
+        approachDepth = UnityEngine.Random.Range(-11f, -7f);
+        stridePhase = UnityEngine.Random.Range(0f, Mathf.PI * 2f);
+        surgeSpeed = UnityEngine.Random.Range(4.8f, 7.3f);
+        attackTimer = Time.time + UnityEngine.Random.Range(.1f, .65f);
+        if (emerge) StartEmerging();
+    }
+
+    void EndGateSwing()
+    {
+        attackTimer = Time.time + timeBetweenAttacks * UnityEngine.Random.Range(.42f, .78f);
+        SetState(State.Hunt);
     }
 
     // The approach crosses terrain outside the baked town navigation island.
     // Walk every metre to a connected interior point before handing back to the agent.
     void MarchOuter()
     {
-        marchSpeed = 0;
         if (Time.deltaTime <= 0 || GameManager.instance.State != GameManager.MatchState.Playing || Health <= 0) return;
         if (IsStaggered) return;
         if (state == State.Staggered) SetState(State.Hunt);
         if (state == State.Attack && (!outerOrder.Breached || outerAttackKnight))
         {
             stateTimer += Time.deltaTime * AttackSpeed;
-            if (!hitDealt && stateTimer >= Stats.windup)
+            if (outerAttackKnight) ResolveKnightStrike();
+            else if (!hitDealt && stateTimer >= Stats.windup)
             {
                 hitDealt = true;
-                if (outerAttackKnight)
-                {
-                    if (KnightAccessible(attackRange + .25f))
-                        playerHealth.TakeDamage(damage, transform, type == ZombieType.Brute ? 6f : 0f);
-                }
-                else outerOrder.Strike(damage);
+                outerOrder.Strike(this, damage);
             }
             if (stateTimer >= Stats.windup + .45f)
             {
-                attackTimer = Time.time + Mathf.Min(2, timeBetweenAttacks);
-                SetState(State.Hunt);
+                if (outerAttackKnight)
+                {
+                    attackTimer = Time.time + timeBetweenAttacks * UnityEngine.Random.Range(.8f, 1.2f);
+                    SetState(State.Hunt);
+                }
+                else EndGateSwing();
                 outerAttackKnight = false;
             }
             return;
@@ -368,58 +415,154 @@ public class EnemyController : MonoBehaviour
         if (state == State.Attack) SetState(State.Hunt);
         bool rush = outerOrder.Breached;
         if (rush && !outerOrder.PassageClear) return;
-        Vector3 station = outerOrder.MarchPoint(this, outerLane, rush ? outerStage : -1);
-        Vector3 delta = Flat(station - transform.position);
-        if (!rush && delta.sqrMagnitude <= .025f) outerGateCommitted = true;
-        if ((rush || !outerGateCommitted) && KnightAccessible(5f) &&
-            DistanceToPlayer < Vector3.Distance(transform.position, station) + attackRange)
+        if (rush && !crossingBreach)
         {
-            FaceTowards(player.position, 11);
-            if (DistanceToPlayer <= attackRange)
-            {
-                if (Time.time >= attackTimer)
-                {
-                    outerAttackKnight = true;
-                    BeginAttackMotion(State.Attack);
-                }
-                return;
-            }
-            Vector3 direction = Flat(player.position - transform.position).normalized;
-            MarchOnGround(direction * (DistanceToPlayer - attackRange), baseSpeed);
-            return;
+            hasGateStance = false;
+            nextStanceProbe = 0f;
+            nextMergeProbe = nextNavProbe = 0f;
+            crossingBreach = true;
         }
-        if (delta.sqrMagnitude > .025f)
+        float depth = outerOrder.Depth(transform.position);
+        if (!rush && outerOrder.TouchesDoor(this, false, out var contact))
         {
-            FaceTowards(station, 11);
-            MarchOnGround(delta, rush ? Mathf.Max(5.8f, baseSpeed) : baseSpeed);
-            return;
-        }
-        if (!rush)
-        {
-            FaceTowards(transform.position - outerOrder.Structure.Outward, 10);
-            if (Time.time >= attackTimer && outerOrder.AtFront(this, outerLane))
+            FaceTowards(contact, 12);
+            if (Time.time >= attackTimer && outerOrder.TouchesDoor(this, true, out _))
             {
                 outerAttackKnight = false;
                 BeginAttackMotion(State.Attack);
             }
+            return;
         }
-        else if (outerStage < 2) outerStage++;
-        else
+        Vector3 station = rush ? BreachTarget(depth) : OuterPushTarget();
+        Vector3 delta = Flat(station - transform.position);
+        bool blockingRoute = player != null && Vector3.Dot(Flat(player.position - transform.position).normalized,
+            delta.normalized) > .7f;
+        if (!outerOrder.Cinematic && type != ZombieType.Spitter && blockingRoute && (!rush || depth > 5f) &&
+            KnightAccessible(GateReach + KnightRadius - .10f) && Time.time >= attackTimer)
         {
-            transform.position = station;
-            navAgent.enabled = true;
-            if (!navAgent.Warp(station)) { navAgent.enabled = false; return; }
-            outerOrder = null;
-            SetState(type == ZombieType.Spitter ? State.Kite : State.Hunt);
+            FaceTowards(player.position, 11);
+            outerAttackKnight = true;
+            BeginAttackMotion(State.Attack);
+            return;
         }
+        if (rush && outerStage == 4 && Time.time >= nextNavProbe)
+        {
+            nextNavProbe = Time.time + .14f;
+            if (outerOrder.TryJoinVillage(this, out Vector3 entry))
+            {
+                Vector3 feet = transform.position;
+                transform.position = entry;
+                navAgent.enabled = true;
+                if (navAgent.Warp(entry))
+                {
+                    outerOrder = null;
+                    repathTimer = repathRate;
+                    RememberSolidPosition();
+                    previousGaitPosition=transform.position;
+                    SetState(type == ZombieType.Spitter ? State.Kite : State.Hunt);
+                    UpdateSiegeOrder();
+                    return;
+                }
+                navAgent.enabled = false;
+                transform.position = feet;
+            }
+        }
+        float pace = 1.03f + .24f * Mathf.Sin(Time.time * 2f + stridePhase);
+        MarchOnGround(delta, rush ? Mathf.Max(baseSpeed, surgeSpeed) : baseSpeed * pace, rush);
     }
 
-    void MarchOnGround(Vector3 delta, float speed)
+    Vector3 BreachTarget(float depth)
     {
-        marchSpeed = speed;
-        Vector3 next = transform.position + Vector3.ClampMagnitude(delta, speed * Time.deltaTime);
+        if (outerStage == 0)
+        {
+            if (depth < -12.2f) return outerOrder.ApproachPoint(fieldShoulder, -12f);
+            float side = outerOrder.Across(transform.position);
+            float limit = 1.82f - BodyRadius;
+            breachSide = Mathf.Clamp(side, -limit, limit);
+            outerStage = 1;
+        }
+        if (outerStage == 1)
+        {
+            // Move across the apron before cutting into the jamb. Attackers
+            // at the outer edges otherwise push into solid stone while the
+            // centre of the doorway is already empty.
+            if (depth < -3.25f) return outerOrder.ApproachPoint(breachSide, -3.13f);
+            float lateral = outerOrder.Across(transform.position);
+            if (depth < -.45f && Mathf.Abs(lateral) > 1.98f - BodyRadius)
+                return outerOrder.ApproachPoint(breachSide, Mathf.Min(depth, -2.86f));
+            outerStage = 2;
+        }
+        if (outerStage == 2 && depth < 3.4f) return outerOrder.ApproachPoint(breachSide, 3.6f);
+        if (outerStage <= 3 && depth < 13.82f)
+        {
+            outerStage = 3;
+            return outerOrder.ApproachPoint(breachSide * 1.46f, 14f);
+        }
+        outerStage = 4;
+        if (Time.time >= nextMergeProbe)
+        {
+            if (nextMergeProbe == 0f || !RevenantCrowd.HasRoom(villageMerge, BodyRadius, BodyHeight, this))
+                villageMerge = outerOrder.VillageMerge(this, breachSide * 1.46f);
+            nextMergeProbe = Time.time + .35f;
+        }
+        return villageMerge;
+    }
+
+    Vector3 OuterPushTarget()
+    {
+        Vector3 local = outerOrder.Structure.transform.InverseTransformPoint(transform.position);
+        if (hasGateStance) return gateStance;
+        if (local.z > 12.2f) return outerOrder.ApproachPoint(fieldShoulder, -12f);
+        if (local.z > -approachDepth + .3f) return outerOrder.ApproachPoint(approachSide, approachDepth);
+        if (Time.time >= nextStanceProbe)
+        {
+            nextStanceProbe = Time.time + .65f;
+            hasGateStance = outerOrder.ChooseStance(this, out gateStance);
+            if (hasGateStance) return gateStance;
+        }
+        return outerOrder.ApproachPoint(Mathf.Clamp(approachSide, -1.7f, 1.7f), -1.05f);
+    }
+
+    void MarchOnGround(Vector3 delta, float speed, bool rush)
+    {
+        if (delta.sqrMagnitude < .000004f) return;
+        TrackCrowdPressure(delta);
+        float allowance = Mathf.Min(speed * Time.deltaTime, delta.magnitude);
+        Vector3 direction = delta.normalized;
+        Vector3 step = ClearStep(direction * allowance);
+        if (rush && Vector3.Dot(step, direction) < allowance * .72f)
+        {
+            // Pass along the side of the body ahead if the doorway has room.
+            // Choose the step making the most progress, never a backward shuffle.
+            Vector3 across = Vector3.Cross(Vector3.up, direction);
+            float bias = (GetInstanceID() & 2) == 0 ? -1f : 1f;
+            for (int i = 0; i < 2; i++)
+            {
+                Vector3 detour = (direction + across * bias * .85f).normalized * allowance;
+                Vector3 candidate = ClearStep(detour);
+                if (Vector3.Dot(candidate - step, direction) > allowance * .035f) step = candidate;
+                bias = -bias;
+            }
+            if (outerStage == 2 && Vector3.Dot(step, direction) < allowance * .14f)
+            {
+                // With a body directly ahead, a sideways step can clear its
+                // shoulder even when a diagonal still hits the same body.
+                Vector3 centre = outerOrder.Structure.transform.right * Mathf.Sign(-outerOrder.Across(transform.position));
+                Vector3 aside = ClearStep(centre * allowance * .65f);
+                if (aside.sqrMagnitude > step.sqrMagnitude) step = aside;
+            }
+        }
+        FaceTowards(transform.position + (step.sqrMagnitude > .0004f ? step : direction), 11);
+        Vector3 next = transform.position + step;
         next.y = outerOrder.GroundHeight(next);
         transform.position = next;
+        RememberSolidPosition();
+
+        Vector3 ClearStep(Vector3 wanted)
+        {
+            Vector3 clear = RevenantCrowd.ClipMove(this, transform.position, wanted, slide: rush);
+            return outerOrder.SweepGround(transform.position, clear, BodyRadius, BodyHeight);
+        }
     }
 
     bool KnightAccessible(float reach) => player != null && playerHealth != null && !playerHealth.IsDead &&
@@ -456,37 +599,17 @@ public class EnemyController : MonoBehaviour
         ReleaseToken();
     }
 
-    void DivertToKnight()
+    void UpdateSiegeOrder()
     {
-        if (keepGateCommitted) return;
-        divertedUntil = Time.time + 3.5f;
-        if (objectiveSwing) SetState(State.Hunt);
-    }
-
-    bool UpdateSiegeOrder()
-    {
-        bool artillery = type == ZombieType.Spitter;
-        if (!artillery && !IsBreacher) return false;
-        Vector3 station = artillery ? siegeGate.Battery(GetInstanceID()) : siegeGate.Approach;
-        float range = artillery ? 1.25f : Mathf.Max(.65f, attackRange - .6f);
-        bool atStation = (transform.position - station).sqrMagnitude <= range * range;
-        if (atStation) keepGateCommitted = true;
-        if (!keepGateCommitted)
-        {
-            if (!artillery && Time.time < divertedUntil) return false;
-            if (Time.time >= nextSiegeTargetCheck)
-            {
-                nextSiegeTargetCheck = Time.time + .4f;
-                float threshold = Vector3.Distance(transform.position, siegeGate.Approach) + (siegePrefersKnight ? .75f : -.35f);
-                siegePrefersKnight = KnightAccessible(threshold);
-            }
-            if (siegePrefersKnight) return false;
-        }
         ReleaseToken();
-        if (!atStation)
-            Chase(station, baseSpeed);
-        else
+        if (type == ZombieType.Spitter)
         {
+            Vector3 battery = siegeGate.Battery(GetInstanceID());
+            if ((transform.position - battery).sqrMagnitude > 1.25f * 1.25f)
+            {
+                Chase(battery, baseSpeed);
+                return;
+            }
             navAgent.isStopped = true;
             FaceTowards(siegeGate.transform.position, 9f);
             if (Time.time >= attackTimer)
@@ -496,25 +619,70 @@ public class EnemyController : MonoBehaviour
                 BeginAttack();
                 objectiveSwing = true;
             }
+            return;
         }
-        return true;
+
+        // The first undead within reach hit the door. Others keep pushing
+        // toward their own point on it until they come within reach as well.
+        if (siegeGate.TouchesDoor(this, false, out var contact))
+        {
+            navAgent.isStopped = true;
+            FaceTowards(contact, 13f);
+            if (Time.time >= attackTimer && siegeGate.TouchesDoor(this, true, out _))
+            {
+                BeginAttackMotion(State.Attack);
+                objectiveSwing = true;
+            }
+            return;
+        }
+
+        if (!hasGateStance && Time.time >= nextStanceProbe &&
+            (transform.position - siegeGate.Approach).sqrMagnitude < 9f * 9f)
+        {
+            nextStanceProbe = Time.time + .65f;
+            hasGateStance = siegeGate.ChooseStance(this, out gateStance);
+            if (hasGateStance) repathTimer = repathRate;
+        }
+        Vector3 target = hasGateStance ? gateStance : siegeGate.Approach;
+        Chase(target, baseSpeed * 1.1f);
+        if (!navAgent.isStopped)
+            TrackCrowdPressure((navAgent.hasPath ? navAgent.steeringTarget : target) - transform.position);
+    }
+
+    // Keep the root solid. The pose uses the space left before the next
+    // body, so a zombie can strain against the pack without striking through it.
+    void TrackCrowdPressure(Vector3 heading)
+    {
+        heading = Flat(heading);
+        if (heading.sqrMagnitude < .02f || !SolidBody) return;
+        Vector3 direction = heading.normalized;
+        const float probe = .36f;
+        float room = Vector3.Dot(RevenantCrowd.ClipMove(this, transform.position, direction * probe), direction);
+        if (room > .27f) return;
+        PressingCrowd = true;
+        CrowdPressDirection = direction;
+        CrowdPressReach = BodyRadius + Mathf.Max(0f, room - .12f);
     }
 
     void UpdateObjectiveSwing()
     {
-        FaceTowards(type == ZombieType.Spitter ? bombardTarget : siegeGate.transform.position, 9f);
+        if (type == ZombieType.Spitter) FaceTowards(bombardTarget, 9f);
+        else if (siegeGate.TouchesDoor(this, false, out var contact)) FaceTowards(contact, 9f);
         if (!hitDealt && stateTimer >= Stats.windup)
         {
             hitDealt = true;
             if (type == ZombieType.Spitter)
                 BileGlob.Throw(HeadPosition - Vector3.up * .2f + transform.forward * .4f, bombardTarget, damage, this);
-            else if ((transform.position - siegeGate.Approach).sqrMagnitude <= attackRange * attackRange)
-                siegeGate.Strike(damage);
+            else siegeGate.Strike(this, damage);
         }
         if (stateTimer >= Stats.windup + .55f)
         {
-            attackTimer = Time.time + timeBetweenAttacks * UnityEngine.Random.Range(.85f, 1.2f);
-            SetState(State.Hunt);
+            if (type == ZombieType.Spitter)
+            {
+                attackTimer = Time.time + timeBetweenAttacks * UnityEngine.Random.Range(.85f, 1.2f);
+                SetState(State.Hunt);
+            }
+            else EndGateSwing();
         }
     }
 
@@ -687,6 +855,23 @@ public class EnemyController : MonoBehaviour
             }
             else navAgent.isStopped=true;
         }
+        ResolveKnightStrike();
+        if(type==ZombieType.Runner&&stateTimer>=Stats.windup+.18f)
+        {
+            attackTimer=Time.time+timeBetweenAttacks*UnityEngine.Random.Range(.85f,1.1f);
+            ReleaseToken();runnerWithdrawUntil=Time.time+UnityEngine.Random.Range(.24f,.38f);
+            ChooseRunnerRoute();SetState(State.Hunt);return;
+        }
+        if (stateTimer >= Stats.windup + 0.55f)
+        {
+            attackTimer = Time.time + timeBetweenAttacks * UnityEngine.Random.Range(0.85f, 1.2f);
+            if (type != ZombieType.Brute && type != ZombieType.Warlord && UnityEngine.Random.value < 0.5f) ReleaseToken();
+            SetState(type == ZombieType.Spitter ? State.Kite : State.Hunt);
+        }
+    }
+
+    void ResolveKnightStrike()
+    {
         if (!hitDealt && stateTimer >= Stats.windup)
         {
             if(RevenantVisual.Armed(type))
@@ -708,19 +893,6 @@ public class EnemyController : MonoBehaviour
             }
             else{hitDealt=true;DealHit();}
         }
-        if(type==ZombieType.Runner&&stateTimer>=Stats.windup+.18f)
-        {
-            attackTimer=Time.time+timeBetweenAttacks*UnityEngine.Random.Range(.85f,1.1f);
-            ReleaseToken();runnerWithdrawUntil=Time.time+UnityEngine.Random.Range(.24f,.38f);
-            ChooseRunnerRoute();SetState(State.Hunt);return;
-        }
-        if (stateTimer >= Stats.windup + 0.55f)
-        {
-            attackTimer = Time.time + timeBetweenAttacks * UnityEngine.Random.Range(0.85f, 1.2f);
-            // give someone else a turn
-            if (type != ZombieType.Brute && type != ZombieType.Warlord && UnityEngine.Random.value < 0.5f) ReleaseToken();
-            SetState(type == ZombieType.Spitter ? State.Kite : State.Hunt);
-        }
     }
 
     void DealHit()
@@ -732,10 +904,12 @@ public class EnemyController : MonoBehaviour
             BileGlob.Throw(transform.position + Vector3.up * 1.6f * transform.localScale.y + transform.forward * 0.4f, lead, damage, this);
             return;
         }
-        Vector3 toPlayer = player.position - transform.position;
-        float reach = attackRange+.7f;
-        bool inFront = Vector3.Angle(transform.forward, Flat(toPlayer)) < 75f;
-        if (toPlayer.magnitude <= reach && inFront && playerHealth != null)
+        Vector3 origin = transform.position + Vector3.up * GateHitHeight;
+        Vector3 target = KnightContactHeight(origin.y);
+        Vector3 toPlayer = target - origin;
+        bool inFront = Vector3.Angle(transform.forward, Flat(toPlayer)) < 68f;
+        if (toPlayer.magnitude <= GateReach + KnightRadius && inFront && playerHealth != null &&
+            Combat.ClearDamagePath(origin, target, transform, player, true))
         {
             float knock = type == ZombieType.Brute || type == ZombieType.Warlord ? 9f : 0f;
             playerHealth.TakeDamage(damage, transform, knock);
@@ -756,7 +930,24 @@ public class EnemyController : MonoBehaviour
             float scale=Mathf.Max(Mathf.Abs(player.lossyScale.x),Mathf.Abs(player.lossyScale.y),Mathf.Abs(player.lossyScale.z));
             radius=playerCapsule.radius*scale;half=Mathf.Max(0,playerCapsule.height*.5f*scale-radius);
         }
-        return RevenantVisual.SegmentDistanceSquared(a,b,center-axis*half,center+axis*half)<(radius+.12f)*(radius+.12f);
+        return RevenantVisual.SegmentDistanceSquared(a,b,center-axis*half,center+axis*half)<(radius+.12f)*(radius+.12f) &&
+            Combat.ClearDamagePath(transform.position + Vector3.up * GateHitHeight, center, transform, player, true);
+    }
+
+    float KnightRadius => playerCapsule != null ? playerCapsule.radius * player.lossyScale.x : .32f;
+
+    Vector3 KnightContactHeight(float height)
+    {
+        Vector3 at = player.position;
+        if (playerCapsule == null)
+        {
+            at.y = Mathf.Clamp(height, at.y + .35f, at.y + 1.55f);
+            return at;
+        }
+        Bounds bounds = playerCapsule.bounds;
+        at = bounds.center;
+        at.y = Mathf.Clamp(height, bounds.min.y + KnightRadius, bounds.max.y - KnightRadius);
+        return at;
     }
 
     void HeavyImpact()
@@ -819,6 +1010,49 @@ public class EnemyController : MonoBehaviour
 
     // ------------------------------------------------------------ movement helpers
 
+    void RememberSolidPosition()
+    {
+        solidPosition = transform.position;
+        solidPositionKnown = true;
+    }
+
+    void KeepBodiesApart()
+    {
+        if (siegeGate != null && navAgent != null && navAgent.enabled && navAgent.isOnNavMesh)
+        {
+            // Accept each simulated step before placing the rig, so later
+            // agents never steer against a body that has already been moved back.
+            Vector3 proposal = navAgent.nextPosition;
+            Vector3 step = proposal - transform.position;
+            if (Time.deltaTime <= 0f) return;
+            Vector3 allowed = step.sqrMagnitude < 4f
+                ? RevenantCrowd.ClipMove(this, transform.position, step) : step;
+            transform.position += allowed;
+            if ((allowed - step).sqrMagnitude > .00000001f) navAgent.nextPosition = transform.position;
+            RememberSolidPosition();
+            return;
+        }
+        Vector3 movement = transform.position - solidPosition;
+        if (SolidBody && solidPositionKnown && navAgent != null && navAgent.enabled && navAgent.isOnNavMesh &&
+            movement.sqrMagnitude < 2f * 2f && movement.sqrMagnitude > .000001f)
+        {
+            Vector3 allowed = RevenantCrowd.ClipMove(this, solidPosition, movement);
+            if ((allowed - movement).sqrMagnitude > .000001f)
+            {
+                transform.position = solidPosition + allowed;
+                if (navAgent != null && navAgent.enabled && navAgent.isOnNavMesh)
+                    navAgent.nextPosition = transform.position;
+            }
+        }
+        RememberSolidPosition();
+    }
+
+    void MoveSolidAgent(Vector3 movement)
+    {
+        navAgent.Move(RevenantCrowd.ClipMove(this, transform.position, movement));
+        KeepBodiesApart();
+    }
+
     void Chase(Vector3 target, float speed)
     {
         if (ShieldInLane(1.45f) && Vector3.Dot(Flat(target - transform.position), player.forward) <= 0f)
@@ -875,13 +1109,18 @@ public class EnemyController : MonoBehaviour
     void Relocate()
     {
         unreachableTimer = 0f;
+        if (siegeGate != null) return;
         var cam = Camera.main;
         if (cam != null)
         {
             Vector3 vp = cam.WorldToViewportPoint(transform.position);
             if (vp.z > 0 && vp.x > 0 && vp.x < 1 && vp.y > 0 && vp.y < 1) return;
         }
-        if (ZombieSpawner.TryFindSpawnPoint(player.position, 14f, 26f, out Vector3 p)) navAgent.Warp(p);
+        if (ZombieSpawner.TryFindSpawnPoint(player.position, 14f, 26f, out Vector3 p) &&
+            RevenantCrowd.HasRoom(p, BodyRadius, BodyHeight, this) && navAgent.Warp(p))
+        {
+            RememberSolidPosition();previousGaitPosition=transform.position;
+        }
     }
 
     void FaceTowards(Vector3 target, float speed)
@@ -891,49 +1130,74 @@ public class EnemyController : MonoBehaviour
         transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(dir), 1f - Mathf.Exp(-speed * Time.deltaTime));
     }
 
-    void UpdateAnimator()
+    internal void SyncLocomotion(float elapsed)
     {
-        if (animator == null) return;
-        float v = outerOrder != null ? marchSpeed : navAgent != null && navAgent.enabled ? navAgent.velocity.magnitude : 0f;
-        if (state == State.Attack || state == State.Fuse) v = 0f;
-        if (state == State.Charge) v = stateTimer >= chargeWindup ? ChargeSpeed : 0f;
-        float localSpeed=v/Mathf.Max(.5f,transform.localScale.y);
-        float cadence=Mathf.Max(Stats.animSpeed,localSpeed/Mathf.Max(.5f,revenant.Form.runSpeed));
-        if(pMoveMul)animator.SetFloat(hMoveMul,cadence,.08f,Time.deltaTime);
-        if(pSpeed)animator.SetFloat(hSpeed,localSpeed/cadence,.08f,Time.deltaTime);
-        if (pIsMoving) animator.SetBool(hIsMoving, v > 0.2f);
+        Vector3 step=Flat(transform.position-previousGaitPosition);
+        previousGaitPosition=transform.position;
+        if(animator==null||elapsed<=0)return;
+        bool travelling=state==State.Hunt||state==State.Circle||state==State.Kite||state==State.Charge;
+        GaitSpeed=travelling?step.magnitude/(elapsed*Mathf.Max(.01f,transform.lossyScale.z)):0;
+        revenant.Form.TravelParameters(GaitSpeed,out float blend,out float cadence);
+        if(pMoveMul)animator.SetFloat(hMoveMul,cadence);
+        if(pSpeed)animator.SetFloat(hSpeed,blend);
+        if(pIsMoving)animator.SetBool(hIsMoving,GaitSpeed>.05f);
     }
 
     // ------------------------------------------------------------ emerging from the ground
 
-    float emergeDepth;
+    float emergeDepth, emergeDuration;
+    int earthBurst;
 
     void StartEmerging()
     {
+        emergeFoot = transform.position;
         state = State.Emerging;
         stateTimer = 0f;
         if (navAgent != null) navAgent.enabled = false;
         if (myCollider != null) myCollider.enabled = false;
-        emergeDepth = 1.9f * transform.localScale.y;
-        transform.position -= Vector3.up * emergeDepth;
-        FX.Dust(transform.position + Vector3.up * emergeDepth, 1.1f, 20, new Color(0.38f, 0.28f, 0.18f, 0.8f));
-        AudioManager.PlayAt("emerge", transform.position+Vector3.up*emergeDepth, 0.95f);
+        bool siege = siegeGate != null;
+        emergeDepth = (siege ? 2.18f : 1.9f) * transform.localScale.y;
+        emergeDuration = siege ? UnityEngine.Random.Range(1.65f, 2.25f) : 1.3f;
+        earthBurst = 0;
+        transform.position = emergeFoot - Vector3.up * emergeDepth;
+        if (siege) FX.EarthRise(emergeFoot, .55f * transform.localScale.y, 7);
+        else FX.Dust(emergeFoot, 1.1f, 20, new Color(.38f, .28f, .18f, .8f));
+        AudioManager.PlayAt("emerge", emergeFoot, .95f);
     }
 
     void UpdateEmerging()
     {
         stateTimer += Time.deltaTime;
-        const float duration = 1.3f;
-        float step = emergeDepth * Time.deltaTime / duration;
-        transform.position += Vector3.up * step;
-        if (stateTimer >= duration)
+        float progress = Mathf.Clamp01(stateTimer / emergeDuration);
+        float rise = progress;
+        if (siegeGate != null)
+        {
+            // Hands first, then a short brace before the body pulls free.
+            rise = .48f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, .36f, progress)) +
+                .21f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.31f, .65f, progress)) +
+                .31f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.62f, 1f, progress));
+            if ((earthBurst == 0 && progress >= .26f) || (earthBurst == 1 && progress >= .58f))
+            {
+                earthBurst++;
+                FX.EarthRise(emergeFoot + transform.forward * (earthBurst == 1 ? .24f : -.08f),
+                    transform.localScale.y * (earthBurst == 1 ? .85f : 1.12f), earthBurst == 1 ? 13 : 10);
+            }
+        }
+        transform.position = emergeFoot - Vector3.up * (emergeDepth * (1f - rise));
+        if (progress >= 1f)
         {
             if (myCollider != null) myCollider.enabled = true;
-            if (navAgent != null)
+            if (navAgent != null && outerOrder == null)
             {
+                Vector3 entry = emergeFoot;
+                if (siegeGate == null && NavMesh.SamplePosition(emergeFoot, out var hit, 3f, NavMesh.AllAreas))
+                    entry = hit.position;
+                transform.position = entry;
                 navAgent.enabled = true;
-                if (NavMesh.SamplePosition(transform.position, out var hit, 3f, NavMesh.AllAreas)) navAgent.Warp(hit.position);
+                if (navAgent.Warp(entry)) navAgent.nextPosition = entry;
             }
+            RememberSolidPosition();
+            previousGaitPosition=transform.position;
             SetState(type == ZombieType.Spitter ? State.Kite : State.Hunt);
         }
     }
@@ -954,7 +1218,6 @@ public class EnemyController : MonoBehaviour
     bool ReceiveContact(float amount, Vector3 direction, float knockback, Vector3 point, bool bash, Vector3? bloodDirection, bool checkGuard)
     {
         if(IsDead||awaitingRoyalVolley||amount<=0||state==State.Emerging&&stateTimer<.4f||duelist!=null&&!duelist.CanFight)return false;
-        if (siegeGate != null && IsBreacher) DivertToKnight();
         bool frontal=Vector3.Dot(transform.forward,-Flat(direction).normalized)>.40f;
         if(bash&&type==ZombieType.Bulwark&&frontal)guardBrokenUntil=Time.time+1.25f;
         if(checkGuard&&!bash&&GuardsContact(direction,point))
@@ -1127,7 +1390,7 @@ public class EnemyController : MonoBehaviour
         {
             Vector3 delta=Flat(pullCenter-transform.position);
             Vector3 step=Vector3.ClampMagnitude(delta,Mathf.Min(.12f,pullSpeed*Time.deltaTime));
-            if(delta.magnitude>1&&!NavMesh.Raycast(transform.position,transform.position+step,out _,navAgent.areaMask))navAgent.Move(step);
+            if(delta.magnitude>1&&!NavMesh.Raycast(transform.position,transform.position+step,out _,navAgent.areaMask))MoveSolidAgent(step);
         }
     }
 
@@ -1137,6 +1400,7 @@ public class EnemyController : MonoBehaviour
     void LateUpdate()
     {
         if (sinking) transform.position += Vector3.down * 0.5f * Time.deltaTime;
+        else if (initialised && !IsDead && duelist == null) KeepBodiesApart();
     }
 
     void DropLoot()
@@ -1207,11 +1471,14 @@ public class EnemyController : MonoBehaviour
             return;
         }
         Vector3 before = transform.position;
-        if (navAgent.isOnNavMesh && !ShieldInLane(1.55f)) navAgent.Move(chargeDir * ChargeSpeed * Time.deltaTime);
+        if (navAgent.isOnNavMesh && !ShieldInLane(1.55f)) MoveSolidAgent(chargeDir * ChargeSpeed * Time.deltaTime);
         if (Mathf.Repeat(stateTimer, 0.12f) < Time.deltaTime) FX.Dust(transform.position, 0.5f, 3);
 
-        Vector3 toPlayer = player.position - transform.position;
-        if (!chargeHit && toPlayer.magnitude < 2.2f && Vector3.Angle(chargeDir, Flat(toPlayer)) < 60f)
+        Vector3 origin = transform.position + Vector3.up * GateHitHeight;
+        Vector3 contact = KnightContactHeight(origin.y);
+        Vector3 toPlayer = contact - origin;
+        if (!chargeHit && toPlayer.magnitude < BodyRadius + KnightRadius + .24f &&
+            Vector3.Angle(chargeDir, Flat(toPlayer)) < 60f && Combat.ClearDamagePath(origin, contact, transform, player, true))
         {
             chargeHit = true;
             if (playerHealth != null) playerHealth.TakeDamage(damage * 0.8f, transform, 13f);
@@ -1237,10 +1504,8 @@ public class EnemyController : MonoBehaviour
         {
             Vector3 p = transform.position + Quaternion.Euler(0, i * 360f / count + UnityEngine.Random.Range(-20f, 20f), 0) * Vector3.forward * UnityEngine.Random.Range(3f, 5f);
             if (!NavMesh.SamplePosition(p, out var hit, 3f, NavMesh.AllAreas)) continue;
-            var go = Instantiate(spawner.zombiePrefab, hit.position, Quaternion.LookRotation(Flat(player.position - hit.position) + Vector3.forward * 0.001f));
-            var e = go.GetComponent<EnemyController>();
+            var e = spawner.SpawnAt(ZombieType.Walker, false, hit.position, player.position);
             if (e == null) continue;
-            e.Init(ZombieType.Walker, false, true);
             summoned.Add(e);
         }
         FX.Dust(transform.position, 2f, 20, new Color(0.35f, 0.15f, 0.12f, 0.8f));

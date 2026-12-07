@@ -51,11 +51,13 @@ public class CameraFollow : MonoBehaviour
 
     bool siegeShot;
     Vector3 siegeFocus, siegeEye;
-    internal void FrameSiege(Vector3 focus, Vector3 eye)
+    float siegeFov;
+    internal void FrameSiege(Vector3 focus, Vector3 eye, float fieldOfView)
     {
         siegeShot = true;
         siegeFocus = focus;
         siegeEye = eye;
+        siegeFov = fieldOfView;
     }
 
     internal void EndSiegeShot()
@@ -155,7 +157,7 @@ public class CameraFollow : MonoBehaviour
         if (siegeShot)
         {
             transform.SetPositionAndRotation(siegeEye, Quaternion.LookRotation(siegeFocus - siegeEye));
-            if (cam != null) cam.fieldOfView = 64;
+            if (cam != null) cam.fieldOfView = siegeFov;
             return;
         }
         if(target==null||Time.timeScale<.01f&&!CombatTime.IsHitStopped)return;

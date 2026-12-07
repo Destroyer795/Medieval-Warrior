@@ -118,8 +118,12 @@ MonoBehaviour:
     - {fileID: 0}
     - {fileID: 0}
     blades: []
-    walkSpeed: 0.25307715
-    runSpeed: 3.6478302
+    walkSpeed: 0.25142044
+    runSpeed: 4.4
+    compactSpeed: 2.132
+    walkPeriod: 2
+    runPeriod: 0.61
+    idlePeriod: 2.6666667
   - type: 1
     mesh: {fileID: 4300000, guid: 8039e3197a703ee4eb926184e63e5a3a, type: 2}
     lod1: {fileID: 4300000, guid: c10a087821cf64c479f513ea36dfd6bb, type: 2}
@@ -161,8 +165,12 @@ MonoBehaviour:
     - {fileID: 0}
     - {fileID: 0}
     blades: []
-    walkSpeed: 0.25307715
-    runSpeed: 5.285254
+    walkSpeed: 0.25142044
+    runSpeed: 6.0215054
+    compactSpeed: 2.15
+    walkPeriod: 2
+    runPeriod: 0.55
+    idlePeriod: 2.6666667
   - type: 2
     mesh: {fileID: 4300000, guid: 9996948fb7129c34f86ff7b1b9ab7bdf, type: 2}
     lod1: {fileID: 4300000, guid: ff26a7b51d4bf2249af760ba68b78c40, type: 2}
@@ -205,7 +213,11 @@ MonoBehaviour:
     - {fileID: 0}
     blades: []
     walkSpeed: 0.24171753
-    runSpeed: 3.3961136
+    runSpeed: 4.4
+    compactSpeed: 1.1875862
+    walkPeriod: 2
+    runPeriod: 0.69
+    idlePeriod: 2.6666667
   - type: 3
     mesh: {fileID: 4300000, guid: 74ce250a9dfa8af45b55dec2bab47935, type: 2}
     lod1: {fileID: 4300000, guid: f1f57ba0e39413a42886e109434945b6, type: 2}
@@ -246,7 +258,11 @@ MonoBehaviour:
     - {fileID: 0}
     blades: []
     walkSpeed: 0.24171753
-    runSpeed: 3.6478302
+    runSpeed: 4.4
+    compactSpeed: 2.15
+    walkPeriod: 2
+    runPeriod: 0.61
+    idlePeriod: 2.6666667
   - type: 4
     mesh: {fileID: 4300000, guid: aaff553b6b1af0c42ab10665abb0957d, type: 2}
     lod1: {fileID: 4300000, guid: 4b96cb38c3f961245a6f2c5de363253b, type: 2}
@@ -288,7 +304,11 @@ MonoBehaviour:
     - {fileID: 0}
     blades: []
     walkSpeed: 0.24171753
-    runSpeed: 3.3961136
+    runSpeed: 4.4
+    compactSpeed: 1.5288137
+    walkPeriod: 2
+    runPeriod: 0.69
+    idlePeriod: 2.6666667
   - type: 5
     mesh: {fileID: 4300000, guid: f3081a481b52b17429cbd8022aa2fcd1, type: 2}
     lod1: {fileID: 4300000, guid: 8bbc4c332b1c2b54895b232d14b016b7, type: 2}
@@ -998,7 +1018,11 @@ MonoBehaviour:
       - {x: 0.31874692, y: 1.9822087, z: 0.44828916}
       - {x: 0.31941563, y: 1.9840555, z: 0.4452484}
     walkSpeed: 0.250652
-    runSpeed: 3.6478302
+    runSpeed: 4.4
+    compactSpeed: 1.1081082
+    walkPeriod: 2
+    runPeriod: 0.69
+    idlePeriod: 2.6666667
   - type: 6
     mesh: {fileID: 4300000, guid: 63af9473349f9ff44a5680a47f22d28f, type: 2}
     lod1: {fileID: 4300000, guid: 05cc596d8f4bfb445b1b42d8c4f332bb, type: 2}
@@ -1556,7 +1580,11 @@ MonoBehaviour:
       - {x: 0.31521645, y: 1.9144547, z: 0.43112183}
       - {x: 0.31591746, y: 1.9161892, z: 0.42845622}
     walkSpeed: 0.250652
-    runSpeed: 3.6478302
+    runSpeed: 4.4
+    compactSpeed: 2.15
+    walkPeriod: 2
+    runPeriod: 0.61
+    idlePeriod: 2.6666667
   - type: 7
     mesh: {fileID: 4300000, guid: 1f53943f2a50989439ddd5601d11aa9a, type: 2}
     lod1: {fileID: 4300000, guid: 9aea5f8658b95e74694fac0cd32e718e, type: 2}
@@ -2186,4 +2214,8 @@ MonoBehaviour:
       - {x: 0.3152272, y: 1.9144821, z: 0.4310789}
       - {x: 0.31591746, y: 1.9161892, z: 0.42845622}
     walkSpeed: 0.250652
-    runSpeed: 3.6478302
+    runSpeed: 4.4
+    compactSpeed: 1.7462963
+    walkPeriod: 2
+    runPeriod: 0.61
+    idlePeriod: 2.6666667

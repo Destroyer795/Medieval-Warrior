@@ -4,6 +4,7 @@ using UnityEngine;
 [CreateAssetMenu(menuName="Medieval Warrior/Revenant roster")]
 public sealed class RevenantAsset : ScriptableObject
 {
+    public const float LeftContactPhase=.12f,ContactDuration=.32f;
     [Serializable] public class BladeTrack
     {
         public float duration;
@@ -32,6 +33,33 @@ public sealed class RevenantAsset : ScriptableObject
         public Mesh[] helmets,swords;
         public BladeTrack[] blades;
         public float walkSpeed=.25f,runSpeed=3.55f;
+        public float compactSpeed=1.5f,walkPeriod=2f,runPeriod=.61f,idlePeriod=2f;
+
+        public void TravelParameters(float speed,out float blend,out float cadence)
+        {
+            blend=Mathf.Min(speed,runSpeed);
+            if(speed<=.005f){blend=0;cadence=1;return;}
+            // Mecanim synchronizes the normalized time of the children. Blend
+            // distance per cycle and duration before converting back to m/s.
+            float w,distance,period;
+            if(speed<walkSpeed)
+            {
+                w=speed/walkSpeed;
+                distance=w*walkSpeed*walkPeriod;period=Mathf.Lerp(idlePeriod,walkPeriod,w);
+            }
+            else if(speed<compactSpeed)
+            {
+                w=Mathf.InverseLerp(walkSpeed,compactSpeed,speed);
+                distance=Mathf.Lerp(walkSpeed*walkPeriod,compactSpeed*runPeriod,w);
+                period=Mathf.Lerp(walkPeriod,runPeriod,w);
+            }
+            else
+            {
+                // The compact and extended sprints share their phase and duration.
+                cadence=speed/blend;return;
+            }
+            cadence=speed*period/distance;
+        }
     }
     public string[] bones;
     public Material surface;

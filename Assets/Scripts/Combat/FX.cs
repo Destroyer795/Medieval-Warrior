@@ -6,6 +6,8 @@ public static class FX
 {
     static Material particleMat;
     static Material flameMat;
+    static Material soilMaterial;
+    static Mesh soilClod;
     static MonoBehaviour runner;
 
     public static GameObject AttachFlame(Transform parent, Vector3 localPosition, float size, bool addLight = false, Color? tint = null)
@@ -217,6 +219,46 @@ public static class FX
         var sz = ps.sizeOverLifetime; sz.enabled = true; sz.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0, 0.6f, 1, 1.6f));
         Gradient(ps, c, new Color(c.r, c.g, c.b, 0f));
         Burst(ps, count);
+    }
+
+    internal static void EarthRise(Vector3 pos, float size, int count)
+    {
+        Dust(pos + Vector3.up * .08f, size, count, new Color(.40f, .29f, .18f, .69f));
+        if (soilClod == null)
+        {
+            soilClod = new Mesh { name = "Displaced soil clod" };
+            soilClod.vertices = new[]
+            {
+                new Vector3(-.16f, .64f, .06f), new Vector3(.02f, -.42f, -.11f),
+                new Vector3(-.56f, .04f, .12f), new Vector3(-.04f, -.03f, -.49f),
+                new Vector3(.58f, .09f, -.08f), new Vector3(.15f, -.03f, .44f)
+            };
+            soilClod.triangles = new[] { 0, 3, 2, 0, 4, 3, 0, 5, 4, 0, 2, 5, 1, 2, 3, 1, 3, 4, 1, 4, 5, 1, 5, 2 };
+            soilClod.RecalculateNormals();
+            soilClod.RecalculateBounds();
+            soilMaterial = new Material(Shader.Find("Standard")) { name = "Matte broken earth", color = new Color(.28f, .18f, .10f) };
+            soilMaterial.SetFloat("_Glossiness", .04f);
+        }
+        var earth = Make("Displaced soil", pos + Vector3.up * .16f, .06f, 1.1f);
+        earth.transform.rotation = Quaternion.LookRotation(Vector3.up, Vector3.forward);
+        var main = earth.main;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(.45f, 1.06f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(1.5f, 4.4f * size);
+        main.startSize = new ParticleSystem.MinMaxCurve(.07f, .235f * size);
+        main.startRotation = new ParticleSystem.MinMaxCurve(-Mathf.PI, Mathf.PI);
+        main.gravityModifier = .95f;
+        var shape = earth.shape;
+        shape.shapeType = ParticleSystemShapeType.Cone;
+        shape.angle = 53f;
+        shape.radius = .24f * size;
+        var spin = earth.rotationOverLifetime;
+        spin.enabled = true;
+        spin.z = new ParticleSystem.MinMaxCurve(-6f, 7f);
+        var renderer = earth.GetComponent<ParticleSystemRenderer>();
+        renderer.renderMode = ParticleSystemRenderMode.Mesh;
+        renderer.mesh = soilClod;
+        renderer.sharedMaterial = soilMaterial;
+        Burst(earth, count + 4);
     }
 
     public static void Explosion(Vector3 pos, float radius, Color tint)

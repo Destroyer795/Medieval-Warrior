@@ -22,6 +22,7 @@ public sealed class KeepGate : MonoBehaviour
     NavMeshPath path;
     float nextWarning;
     GameManager match;
+    SiegeGateFace frontage;
 
     internal static KeepGate Create(GameManager match, Vector3 player)
     {
@@ -94,6 +95,7 @@ public sealed class KeepGate : MonoBehaviour
         var hull = gameObject.AddComponent<BoxCollider>();
         hull.center = Vector3.up * height * .5f;
         hull.size = new Vector3(width, height, .25f);
+        frontage = new SiegeGateFace(transform, hull);
     }
 
     void PlaceDefenses()
@@ -204,13 +206,33 @@ public sealed class KeepGate : MonoBehaviour
         return true;
     }
 
-    public void Strike(float amount)
+    bool PlaceAttacker(Vector3 probe, out Vector3 at)
+    {
+        probe.y = Approach.y;
+        return TryReach(Approach, probe, .8f, out at);
+    }
+
+    internal bool ChooseStance(EnemyController enemy, out Vector3 at) => frontage.TryChooseStance(enemy, PlaceAttacker, out at);
+    internal bool TouchesDoor(EnemyController enemy, bool facing, out Vector3 contact) =>
+        frontage.TryContact(enemy, facing, out contact);
+
+    internal void Strike(EnemyController enemy, float amount)
+    {
+        if (TouchesDoor(enemy, true, out var contact))
+            DamageAt(amount, contact);
+    }
+
+    public void Strike(float amount) => DamageAt(amount, transform.position + Vector3.up);
+
+    void DamageAt(float amount, Vector3 contact)
     {
         if (amount <= 0 || Health <= 0 || match.State != GameManager.MatchState.Playing ||
             match.IsPaused || match.ChoosingBoon) return;
         Health = Mathf.Max(0, Health - amount);
         bool warn = Time.time >= nextWarning;
-        if (warn || Time.time - LastImpact >= .16f) AudioManager.GateImpact(Approach, warn);
+        AudioManager.GateImpact(contact, Health <= 0);
+        if (Time.time - LastImpact >= .13f || Health <= 0)
+            FX.Splinters(contact, Outward);
         LastImpact = Time.time;
         if (warn)
         {

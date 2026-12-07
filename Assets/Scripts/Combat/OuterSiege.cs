@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.AI;
 
 // Owns the playable wall and the short ground route joining its door to the baked village.
 public sealed class OuterSiege : MonoBehaviour
@@ -7,6 +8,7 @@ public sealed class OuterSiege : MonoBehaviour
     internal const float FinalAssaultAt = 90f;
     internal const float OuterDuration = 125f;
     internal const float KeepDuration = 100f;
+    internal const float BreachDuration = 1.72f;
     public ForegateStructure Structure { get; private set; }
     public float Health { get; private set; }
     public float MaxHealth { get; private set; }
@@ -20,7 +22,7 @@ public sealed class OuterSiege : MonoBehaviour
     internal float OuterProgress => Mathf.Clamp01(HoldSeconds / FinalAssaultAt);
     public int StonesRemaining { get; private set; }
     public bool StoneReady => StonesRemaining > 0 && Time.time >= stoneReadyAt;
-    internal bool PassageClear => Breached && (!Cinematic || breachTime >= .28f);
+    internal bool PassageClear => Breached && (!Cinematic || breachTime >= .82f);
 
     GameManager match;
     PlayerControlSpeed knight;
@@ -30,16 +32,14 @@ public sealed class OuterSiege : MonoBehaviour
     Quaternion stoneRotation, cradleRotation;
     readonly List<EnemyController> victims = new List<EnemyController>();
     readonly List<Vector3> keepEntries = new();
-    // Four abreast through the opening. A killed front rank makes room for the next.
-    readonly List<EnemyController>[] ranks =
-    {
-        new List<EnemyController>(), new List<EnemyController>(),
-        new List<EnemyController>(), new List<EnemyController>()
-    };
-    int deployment;
-    int keepDeployment;
+    readonly List<Vector3> exteriorEntries = new();
+    readonly List<Vector3> villageMerges = new();
+    readonly RaycastHit[] routeHits = new RaycastHit[16];
+    int exteriorEntry, keepEntry;
+    SiegeGateFace frontage;
     float stoneReadyAt, stoneFall = -1, breachTime, nextImpact;
     bool restoreControl;
+    bool openingCuePlayed;
 
     public static OuterSiege Create(GameManager match, PlayerHealth health)
     {
@@ -55,6 +55,9 @@ public sealed class OuterSiege : MonoBehaviour
             return null;
         }
         outer.Structure.transform.SetParent(match.transform, true);
+        outer.frontage = new SiegeGateFace(outer.Structure.transform,
+            outer.Structure.WestLeaf.GetComponentInChildren<BoxCollider>(),
+            outer.Structure.EastLeaf.GetComponentInChildren<BoxCollider>());
         outer.MaxHealth = GameSettings.Difficulty switch
         {
             Difficulty.Squire => 580, Difficulty.Warlord => 480, _ => 540
@@ -71,6 +74,8 @@ public sealed class OuterSiege : MonoBehaviour
             break;
         }
         outer.FindKeepEntries();
+        outer.FindExteriorEntries();
+        outer.FindVillageMerges();
         outer.StonesRemaining = 1 + outer.Structure.ReserveStones;
         outer.stoneHome = outer.Structure.ReadyStone.localPosition;
         outer.stoneRotation = outer.Structure.ReadyStone.localRotation;
@@ -104,81 +109,197 @@ public sealed class OuterSiege : MonoBehaviour
     {
         if (ReinforcementsStopped) return null;
 
-        // Leave the breach route active for part of the reinforcement stream.
-        // The other lanes start at the front of the keep, on its connected NavMesh.
-        if (Breached && keepEntries.Count > 0)
+        // Keep the breached doorway active while more graves open around the Keep.
+        if (Breached && keepEntries.Count > 0 && Random.value < .72f)
         {
-            int entry = keepDeployment++ % (keepEntries.Count + 1);
-            if (entry < keepEntries.Count)
-                return spawner.SpawnAt(type, boss, keepEntries[entry], match.Gate.Approach, false);
+            for (int i = 0; i < keepEntries.Count; i++)
+            {
+                Vector3 entry = keepEntries[keepEntry++ % keepEntries.Count];
+                Vector2 scatter = Random.insideUnitCircle * 2.5f;
+                if (match.Gate.TryReach(entry, entry + new Vector3(scatter.x, 0, scatter.y), 1.1f, out var varied) &&
+                    !NavMesh.Raycast(entry, varied, out _, NavMesh.AllAreas))
+                    entry = varied;
+                if (Vector3.ProjectOnPlane(entry - knight.transform.position, Vector3.up).sqrMagnitude < 9f * 9f) continue;
+                var reinforcement = spawner.SpawnAt(type, boss, entry, match.Gate.Approach);
+                if (reinforcement != null) return reinforcement;
+            }
         }
 
-        // Instantiate on the connected island, then detach the agent before the first frame.
-        var enemy = spawner.SpawnAt(type, boss, handoff, match.Gate.Approach, false);
-        if (enemy == null) return null;
-        int index = deployment++;
-        int lane = index % ranks.Length;
-        float slot = LaneOffset(lane);
-        float spread = Breached ? 2.2f : 4.8f;
-        float depth = Breached ? 16f : 32f;
-        var start = Ground(Structure.World(slot * spread, 0, -depth - index / 4 % 4 * 3f));
-        if (!Breached) ranks[lane].Add(enemy);
-        enemy.SetOuterOrder(this, start, lane);
-        return enemy;
+        float scale = ZombieTypes.Get(type).scale * (boss && type != ZombieType.Warlord ? 1.15f : 1f);
+        for (int attempt = 0; attempt < 12; attempt++)
+        {
+            Vector3 field = exteriorEntries[exteriorEntry++ % exteriorEntries.Count];
+            Vector2 scatter = Random.insideUnitCircle * 2.5f;
+            Vector3 start = ApproachPoint(field.x + scatter.x, field.z + scatter.y);
+            Vector3 shoulder = ApproachPoint(Mathf.Clamp(field.x * .37f, -5f, 5f), -12f);
+            if (!ClearExteriorRoute(start, shoulder)) start = ApproachPoint(field.x, field.z);
+            if (!RevenantCrowd.HasRoom(start, .32f * scale, 1.8f * scale)) continue;
+            // Configure the detached ground route before starting the rise.
+            var enemy = spawner.SpawnAt(type, boss, handoff, match.Gate.Approach, false, exterior: true);
+            if (enemy == null) return null;
+            enemy.SetOuterOrder(this, start, emerge: true);
+            return enemy;
+        }
+        return null;
     }
 
     void FindKeepEntries()
     {
-        foreach (int lateral in new[] { -9, 0, 9, -5, 5 })
+        // Sample both flanks and the rear lanes of the keep as well as the plaza.
+        Vector3 from = match.Gate.Approach;
+        for (int i = 0; i < 12; i++)
         {
-            Vector3 from = match.Gate.Approach;
-            Vector3 offset = match.Gate.Outward * (lateral == 0 ? 23f : 17f) +
-                match.Gate.transform.right * lateral;
-            if (!match.Gate.TryReach(from, Ground(from + offset), 3f, out var at) ||
-                Vector3.Dot(at - from, match.Gate.Outward) < 10f) continue;
-            if (keepEntries.Exists(existing => (existing - at).sqrMagnitude < 16f)) continue;
-            keepEntries.Add(at);
+            Vector3 direction = Quaternion.AngleAxis(i * 137.5f, Vector3.up) * match.Gate.Outward;
+            for (int distance = 15; distance <= 33; distance += 6)
+            {
+                if (!match.Gate.TryReach(from, Ground(from + direction * distance), 4f, out var at) ||
+                    Depth(at) < 14f || (at - from).sqrMagnitude < 11f * 11f ||
+                    !NavMesh.FindClosestEdge(at, out var edge, NavMesh.AllAreas) || edge.distance < .65f ||
+                    keepEntries.Exists(existing => (existing - at).sqrMagnitude < 7f * 7f)) continue;
+                keepEntries.Add(at);
+                break;
+            }
         }
+        keepEntry = Random.Range(0, keepEntries.Count);
     }
 
-    static float LaneOffset(int lane) => (lane - 1.5f) * .93f;
-
-    internal bool AtFront(EnemyController enemy, int lane) => ranks[lane].Count > 0 && ranks[lane][0] == enemy;
-
-    internal Vector3 MarchPoint(EnemyController enemy, int lane, int stage)
+    void FindExteriorEntries()
     {
-        float slot = LaneOffset(lane);
-        if (stage < 0)
+        foreach (float side in new[] { -28f, 15f, 0f, 28f, -15f })
         {
-            var queue = ranks[lane];
-            queue.RemoveAll(member => member == null || member.IsDead);
-            return Ground(Structure.World(slot, 0, -3.25f - Mathf.Max(0, queue.IndexOf(enemy)) * 1.25f));
+            float depth = Mathf.Abs(side) > 20f ? -18f : -34f;
+            Vector3 shoulder = ApproachPoint(Mathf.Clamp(side * .37f, -5f, 5f), -12f);
+            for (int i = 0; i < 4; i++)
+            {
+                float x = side * (1f - .12f * i);
+                float z = depth - i * 2f;
+                if (!ClearExteriorRoute(ApproachPoint(x, z), shoulder)) continue;
+                exteriorEntries.Add(new Vector3(x, 0, z));
+                break;
+            }
         }
-        return stage switch
-        {
-            0 => Ground(Structure.World(slot * .76f, 0, 2.9f)),
-            1 => Ground(Structure.World(slot * .6f, 0, 14)),
-            _ => handoff
-        };
+        if (exteriorEntries.Count == 0) exteriorEntries.Add(new Vector3(0, 0, -29f));
+        exteriorEntry = Random.Range(0, exteriorEntries.Count);
     }
+
+    bool ClearExteriorRoute(Vector3 start, Vector3 end)
+    {
+        Vector3 previous = start;
+        int steps = Mathf.CeilToInt(Vector3.Distance(start, end) / 2f);
+        for (int i = 1; i <= steps; i++)
+        {
+            Vector3 next = Ground(Vector3.Lerp(start, end, (float)i / steps));
+            Vector3 step = next - previous;
+            if (Mathf.Abs(step.y) > Vector3.ProjectOnPlane(step, Vector3.up).magnitude * .62f ||
+                SweepGround(previous, step, .53f, 2.4f).sqrMagnitude < step.sqrMagnitude * .98f) return false;
+            previous = next;
+        }
+        return true;
+    }
+
+    void FindVillageMerges()
+    {
+        foreach (float side in new[] { -2.1f, -.9f, .45f, 1.85f })
+        {
+            for (int depth = 18; depth <= 73; depth += 2)
+            {
+                Vector3 probe = ApproachPoint(side, depth);
+                if (!match.Gate.TryReach(match.Gate.Approach, probe, .8f, out var at) ||
+                    Mathf.Abs(at.y - probe.y) > .34f || !NavMesh.FindClosestEdge(at, out var edge, NavMesh.AllAreas) ||
+                    edge.distance < .5f || villageMerges.Exists(other => (other - at).sqrMagnitude < .65f * .65f))
+                    continue;
+                villageMerges.Add(at);
+                break;
+            }
+        }
+        if (villageMerges.Count == 0) villageMerges.Add(handoff);
+    }
+
+    internal Vector3 ApproachPoint(float side, float depth) => Ground(Structure.World(side, 0, depth));
+    internal float Depth(Vector3 at) => Vector3.Dot(Structure.transform.position - at, Structure.Outward);
+    internal float Across(Vector3 at) => Vector3.Dot(at - Structure.transform.position, Structure.transform.right);
+
+    internal Vector3 VillageMerge(EnemyController enemy, float side)
+    {
+        Vector3 best = villageMerges[0];
+        float cost = float.PositiveInfinity;
+        foreach (var entry in villageMerges)
+        {
+            float score = Mathf.Abs(Across(entry) - side) +
+                Mathf.Max(0f, Depth(enemy.transform.position) - Depth(entry)) * 3f;
+            if (!RevenantCrowd.HasRoom(entry, enemy.BodyRadius, enemy.BodyHeight, enemy)) score += 7f;
+            if (score >= cost) continue;
+            cost = score;
+            best = entry;
+        }
+        return best;
+    }
+
+    internal bool TryJoinVillage(EnemyController enemy, out Vector3 entry)
+    {
+        entry = default;
+        Vector3 feet = enemy.transform.position;
+        if (!NavMesh.SamplePosition(feet, out var sample, .32f, NavMesh.AllAreas)) return false;
+        Vector3 correction = Vector3.ProjectOnPlane(sample.position - feet, Vector3.up);
+        if (correction.sqrMagnitude > .22f * .22f ||
+            (RevenantCrowd.ClipMove(enemy, feet, correction) - correction).sqrMagnitude > .000025f ||
+            (SweepGround(feet, correction, enemy.BodyRadius, enemy.BodyHeight) - correction).sqrMagnitude > .000025f)
+            return false;
+        // A nearby sample can land on a disconnected shoulder. Confirm
+        // a local walkable connection before releasing the ground route.
+        foreach (var merge in villageMerges)
+        {
+            if (NavMesh.Raycast(sample.position, merge, out _, NavMesh.AllAreas)) continue;
+            entry = sample.position;
+            return true;
+        }
+        return false;
+    }
+
+    internal Vector3 SweepGround(Vector3 feet, Vector3 step, float radius, float height)
+    {
+        float length = step.magnitude;
+        if (length < .0001f) return step;
+        Vector3 low = feet + Vector3.up * (radius + .18f);
+        Vector3 high = feet + Vector3.up * (height - radius);
+        int count = Physics.CapsuleCastNonAlloc(low, high, radius, step / length, routeHits, length,
+            Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        float allowed = length;
+        for (int i = 0; i < count; i++)
+        {
+            var hit = routeHits[i];
+            if (hit.collider is TerrainCollider || hit.normal.y > .65f ||
+                hit.collider.GetComponentInParent<EnemyController>() != null) continue;
+            allowed = Mathf.Min(allowed, Mathf.Max(0f, hit.distance - .015f));
+        }
+        return step * (allowed / length);
+    }
+
+    bool PlaceAttacker(Vector3 probe, out Vector3 at) { at = Ground(probe); return true; }
+    internal bool ChooseStance(EnemyController enemy, out Vector3 at) => frontage.TryChooseStance(enemy, PlaceAttacker, out at);
+    internal bool TouchesDoor(EnemyController enemy, bool facing, out Vector3 contact) =>
+        frontage.TryContact(enemy, facing, out contact);
 
     bool Active => match != null && match.State == GameManager.MatchState.Playing &&
         !match.IsPaused && !match.ChoosingBoon && Time.timeScale > 0;
 
-    public void TakeDamage(float amount)
+    public void TakeDamage(float amount) => DamageAt(amount, Structure.World(0, 1.4f, -.3f));
+
+    void DamageAt(float amount, Vector3 contact)
     {
         if (!Active || Breached || amount <= 0) return;
         Health = Mathf.Max(0, Health - amount);
+        AudioManager.GateImpact(contact, Breached);
         if (Time.time >= nextImpact || Breached)
         {
-            var contact = Structure.World(0, 1.4f, -.3f);
-            AudioManager.GateImpact(contact, Breached);
             FX.Splinters(contact, Structure.Outward);
-            nextImpact = Time.time + .4f;
+            nextImpact = Time.time + .13f;
         }
         if (!Breached) return;
         Cinematic = true;
         breachTime = 0;
+        openingCuePlayed = false;
+        GameHUD.BeginSiegeBreach();
         restoreControl = knight.enabled;
         knight.enabled = false;
         if (knight.TryGetComponent<Rigidbody>(out var body) && !body.isKinematic)
@@ -186,17 +307,22 @@ public sealed class OuterSiege : MonoBehaviour
         FrameBreach();
     }
 
-    internal void Strike(float damage)
+    internal void Strike(EnemyController enemy, float damage)
     {
+        if (!TouchesDoor(enemy, true, out var contact)) return;
         float pressure = FinalAssault ? 1.12f : Mathf.Lerp(.21f, .49f, OuterProgress);
-        TakeDamage(damage * pressure);
+        DamageAt(damage * pressure, contact);
     }
 
     void FrameBreach()
     {
-        Vector3 focus = Structure.World(0, 1.9f, -.3f);
-        Vector3 eye = Structure.World(1.35f, 3.15f, 9.4f - .6f * breachTime);
-        cameraRig?.FrameSiege(focus, eye);
+        float move = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(breachTime / BreachDuration));
+        float jolt = Mathf.Sin(breachTime * 48f) * Mathf.Exp(-breachTime * 13f);
+        Vector3 focus = Structure.World(Mathf.Lerp(-.3f, 0f, move), Mathf.Lerp(2.05f, 1.42f, move),
+            Mathf.Lerp(.45f, -2.55f, move));
+        Vector3 eye = Structure.World(Mathf.Lerp(1.6f, .72f, move) + .06f * jolt,
+            Mathf.Lerp(2.55f, 3.05f, move) + .045f * jolt, Mathf.Lerp(7.1f, 9.6f, move));
+        cameraRig?.FrameSiege(focus, eye, Mathf.Lerp(53f, 58f, move));
     }
 
     internal void EndCinematic()
@@ -219,9 +345,17 @@ public sealed class OuterSiege : MonoBehaviour
         if (Cinematic)
         {
             breachTime += Time.unscaledDeltaTime;
-            Structure.SetOpen(Mathf.SmoothStep(0, 1, Mathf.Clamp01(breachTime / .65f)));
+            if (!openingCuePlayed && breachTime >= .12f)
+            {
+                openingCuePlayed = true;
+                AudioManager.GateOpening(Structure.World(0, 1.9f, .28f));
+                FX.Dust(Structure.World(-1.85f, .32f, .68f), 1.05f, 12);
+                FX.Dust(Structure.World(1.85f, .32f, .68f), 1.05f, 12);
+            }
+            Structure.SetLeaves(Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.12f, .91f, breachTime)),
+                Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.25f, 1.06f, breachTime)));
             FrameBreach();
-            if (breachTime >= 1)
+            if (breachTime >= BreachDuration)
             {
                 EndCinematic();
                 GameHUD.Banner("THE OUTER GATE HAS FALLEN", ReinforcementsStopped

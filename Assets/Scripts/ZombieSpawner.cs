@@ -73,9 +73,12 @@ public class ZombieSpawner : MonoBehaviour
         return SpawnAt(type, boss, position, center);
     }
 
-    internal EnemyController SpawnAt(ZombieType type, bool boss, Vector3 position, Vector3 center, bool emerge = true)
+    internal EnemyController SpawnAt(ZombieType type, bool boss, Vector3 position, Vector3 center,
+        bool emerge = true, bool exterior = false)
     {
         if (zombiePrefab == null) return null;
+        float scale = ZombieTypes.Get(type).scale * (boss && type != ZombieType.Warlord ? 1.15f : 1f);
+        if (!exterior && !RevenantCrowd.TryNavSpawn(position, scale, out position)) return null;
         Quaternion facing = Quaternion.LookRotation(Flat(center - position).sqrMagnitude > 0.01f ? Flat(center - position) : Vector3.forward);
         var go = Instantiate(zombiePrefab, position, facing);
         go.name = (boss ? "Boss " : "") + type;

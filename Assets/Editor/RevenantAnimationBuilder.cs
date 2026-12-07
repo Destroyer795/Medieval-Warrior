@@ -63,23 +63,27 @@ public static class RevenantAnimationBuilder
         var ru=Bone("RArmUpperarm");var rf=Bone("RArmForearm");var rh=Bone("RArmPalm");
         var lu=Bone("LArmUpperarm");var lf=Bone("LArmForearm");var lh=Bone("LArmPalm");
         var feet=new[]{Bone("LLegFoot"),Bone("RFoot")};
+        var toes=new[]{Bone("LLegDigit11"),Bone("RDigit11")};
         var thighs=new[]{Bone("LLegThigh"),Bone("RThigh")};
         var calves=new[]{Bone("LLegCalf"),Bone("RCalf")};
         var rightRest=rh.localRotation;var leftRest=lh.localRotation;
         using var capture=new RevenantMotionCapture(rig);
         foreach(var name in new[]{"Z_Idle","Z_Walk_InPlace","Z_Walk1_InPlace","Z_Run_InPlace","Z_Attack","Z_FallingBack","Z_FallingForward"})capture.Get(name);
         var soleVertices=Array.Empty<Vector3>();var soleWeights=Array.Empty<BoneWeight>();
-        float SoleFloor()
+        Vector2 SoleFloors()
         {
-            var matrices=tracked.Select((b,i)=>b.localToWorldMatrix*rig.bones[i].frame.inverse).ToArray();float floor=float.PositiveInfinity;
+            var matrices=tracked.Select((b,i)=>b.localToWorldMatrix*rig.bones[i].frame.inverse).ToArray();
+            var floors=new Vector2(float.PositiveInfinity,float.PositiveInfinity);
             for(int i=0;i<soleVertices.Length;i++)
             {
                 var p=soleVertices[i];var w=soleWeights[i];
                 var q=matrices[w.boneIndex0].MultiplyPoint3x4(p)*w.weight0+matrices[w.boneIndex1].MultiplyPoint3x4(p)*w.weight1+matrices[w.boneIndex2].MultiplyPoint3x4(p)*w.weight2+matrices[w.boneIndex3].MultiplyPoint3x4(p)*w.weight3;
-                floor=Mathf.Min(floor,q.y);
+                int side=p.x<0?0:1;
+                floors[side]=Mathf.Min(floors[side],q.y);
             }
-            return float.IsFinite(floor)?floor:0;
+            return floors;
         }
+        float SoleFloor(){var floors=SoleFloors();return Mathf.Min(floors.x,floors.y);}
         void PlantFeet()=>pelvis.position-=Vector3.up*SoleFloor();
         void Reset(){for(int i=0;i<tracked.Length;i++){tracked[i].localRotation=restRot[i];tracked[i].localPosition=restPos[i];}}
         void ArmedArm(Transform u,Transform f,Transform h,Vector3 goal,Vector3 hint,Vector3 blade,RevenantAsset.Grip grip,Quaternion wrist,bool shield=false)
@@ -100,7 +104,7 @@ public static class RevenantAnimationBuilder
             var forearms=new[]{lf,rf};var previousRoll=new Quaternion[2];var previousHands=new Quaternion[2];
             var anatomy=form!="Shared"?data.forms.First(f=>f.type.ToString()==form):null;
             bool strike=bladeStyle>=0;
-            bool gait=label.EndsWith("_Walk")||label.EndsWith("_Run");var footSamples=new List<Vector3[]>();
+            bool walk=label.EndsWith("_Walk");var footSamples=new List<Vector3[]>();
             var bladeStart=new List<Vector3>();var bladeEnd=new List<Vector3>();
             for(int i=0;i<=frames;i++)
             {
@@ -137,7 +141,7 @@ public static class RevenantAnimationBuilder
                 }
                 if(i%2==0||i==frames)export.Add(new ActionFrame{time=t,frames=tracked.Select(b=>b.localToWorldMatrix).ToArray()});
                 if(strike){bladeStart.Add(rh.TransformPoint(anatomy.bladeBase));bladeEnd.Add(rh.TransformPoint(anatomy.bladeTip));}
-                if(gait)footSamples.Add(feet.Select(f=>f.position).ToArray());
+                if(walk)footSamples.Add(feet.Select(f=>f.position).ToArray());
             }
             for(int j=0;j<tracked.Length;j++)
             {
@@ -159,7 +163,7 @@ public static class RevenantAnimationBuilder
             var settings=AnimationUtility.GetAnimationClipSettings(clip);settings.loopTime=loop;settings.startTime=0;settings.stopTime=duration;AnimationUtility.SetAnimationClipSettings(clip,settings);
             if(strike)
                 anatomy.blades[bladeStyle]=new RevenantAsset.BladeTrack{duration=duration,start=bladeStart.ToArray(),end=bladeEnd.ToArray()};
-            if(gait)
+            if(walk)
             {
                 // Measure the backwards speed of the low, supporting foot.
                 // A slow shamble and a run have very different authored strides.
@@ -175,7 +179,7 @@ public static class RevenantAnimationBuilder
                 }
                 if(velocities.Count==0)throw new Exception("No stance velocity found for "+label);
                 velocities.Sort();float speed=velocities[velocities.Count/2];var entry=data.forms.First(f=>f.type.ToString()==form);
-                if(label.EndsWith("_Walk"))entry.walkSpeed=speed;else entry.runSpeed=speed;
+                entry.walkSpeed=speed;
             }
             actions.Add(new ActionData{name=label,form=form,duration=duration,samples=export.ToArray()});
             clip.name=label;RevenantAnimationOptimization.ReduceVerified(clip,go,tracked);return Save(clip,label);
@@ -345,17 +349,17 @@ public static class RevenantAnimationBuilder
             {
                 // One arm leads the opposite planted leg. The ankle separation
                 // also carries the source motion's actual contact and toe-off.
-                float step=Mathf.Clamp((feet[0].position.z-feet[1].position.z)/(running?.73f:.23f),-1,1);
+                float step=Mathf.Clamp((feet[0].position.z-feet[1].position.z)/(running?.48f:.23f),-1,1);
                 float effort=running?1f:.47f;
                 bool heavy=form.type==ZombieType.Brute||form.type==ZombieType.Bloater;
                 float pitch=form.type switch
                 {
-                    ZombieType.Runner=>14, ZombieType.Spitter=>17, ZombieType.Bloater=>9,
-                    ZombieType.Brute=>11, ZombieType.Warlord=>6, _=>9
+                    ZombieType.Runner=>21, ZombieType.Spitter=>18, ZombieType.Bloater=>12,
+                    ZombieType.Brute=>15, ZombieType.Warlord=>8, _=>13
                 };
-                float lean=pitch*effort;
-                float turn=-step*(heavy?9f:6f)*effort;
-                float list=(form.type==ZombieType.Spitter?6f:-2.5f)+step*(heavy?4f:2f)*effort;
+                float lean=(pitch+(running?7f:0f))*effort;
+                float turn=-step*(running?7f:3f)*effort;
+                float list=(form.type==ZombieType.Spitter?3f:0f)+step*1.2f*effort;
                 spine.rotation=Quaternion.Euler(lean,turn,list)*spine.rotation;
                 head.rotation=Quaternion.Euler(-lean*.75f,-turn*.8f,-list*.7f)*head.rotation;
 
@@ -363,7 +367,7 @@ public static class RevenantAnimationBuilder
                 {
                     float drive=side*step*effort;
                     Vector3 shoulder=upper.position;
-                    var elbow=shoulder+V(side*(heavy?.20f:.135f),-.26f,-.24f-.05f*drive);
+                    var elbow=shoulder+V(side*(heavy?.13f:.055f),-.30f,-.22f-.045f*drive);
                     if(armed&&side>0)
                     {
                         var swordHand=shoulder+V(.095f,-.235f+.043f*drive,.165f+.10f*drive);
@@ -378,14 +382,14 @@ public static class RevenantAnimationBuilder
                         return;
                     }
                     bool runner=form.type==ZombieType.Runner;
-                    float reach=runner?.24f:heavy?.145f:.195f;
-                    float drop=runner?.22f:heavy?.32f:.28f;
-                    float lead=side>0?.048f:-.025f;
-                    if(form.type==ZombieType.Walker&&side>0){drop-=.055f;lead+=.095f*effort;}
-                    if(form.type==ZombieType.Spitter&&side<0){drop=.13f;reach=.09f;lead=.085f;}
-                    var goal=shoulder+V(side*(heavy?.135f:.066f),-drop+drive*.10f+lead*.38f,
-                        .12f+lead+reach*drive);
-                    Claw(upper,fore,hand,goal,side,13f+16f*drive,grip,wrist,elbow);
+                    float reach=runner?.24f:heavy?.17f:.21f;
+                    float drop=runner?.34f:heavy?.39f:.375f;
+                    float lead=runner?.12f:.085f;
+                    if(form.type==ZombieType.Walker&&side>0)lead+=.045f;
+                    if(form.type==ZombieType.Spitter&&side<0){drop=.30f;reach=.11f;lead=.13f;}
+                    var goal=shoulder+V(side*(heavy?.10f:.035f),-drop+(running?.085f:.032f)*drive,
+                        lead+reach*drive);
+                    Claw(upper,fore,hand,goal,side,4f+3f*drive,grip,wrist,elbow);
                 }
                 Arm(1,ru,rf,rh,form.right,rightRest);
                 Arm(-1,lu,lf,lh,form.left,leftRest);
@@ -445,60 +449,82 @@ public static class RevenantAnimationBuilder
                 int s=style;
                 form.attacks[style]=Bake(form.type.ToString(),form.type+suffixes[style],impact+.55f,false,t=>Attack(t,s),armed?s:-1);
             }
-            var locomotion=new AnimationClip[3];
-            for(int gait=0;gait<3;gait++)
+            var stats=ZombieTypes.Get(form.type);
+            bool heavyRun=form.type==ZombieType.Brute||form.type==ZombieType.Bloater||form.type==ZombieType.Warlord;
+            float cycle=form.type==ZombieType.Runner?.55f:heavyRun?.69f:.61f;
+            float pursuitSpeed=stats.speed/stats.scale;
+            form.compactSpeed=Mathf.Min(2.15f,pursuitSpeed*.82f);
+            form.runSpeed=Mathf.Max(4.4f,pursuitSpeed);
+            var locomotion=new AnimationClip[4];
+            var goals=new Vector3[2];var ankles=new Quaternion[2];
+            for(int gait=0;gait<4;gait++)
             {
-                int g=gait;string motion=g==0?"Z_Idle":g==2?"Z_Run_InPlace":form.type==ZombieType.Brute||form.type==ZombieType.Bloater||form.type==ZombieType.Spitter?"Z_Walk1_InPlace":"Z_Walk_InPlace";
-                float duration=capture.Get(motion).length;float runFloor=0;
-                if(g==2)duration*=.5f;
-                void SampleGait(float t)
+                int g=gait;bool sprint=g>=2;
+                string motion=g==0?"Z_Idle":sprint?"Z_Run_InPlace":
+                    form.type==ZombieType.Brute||form.type==ZombieType.Bloater||form.type==ZombieType.Spitter?"Z_Walk1_InPlace":"Z_Walk_InPlace";
+                float take=capture.Get(motion).length;
+                float duration=sprint?cycle:take;
+                string suffix=g==0?"_Guard":g==1?"_Walk":g==2?"_CompactRun":"_Run";
+                locomotion[g]=Bake(form.type.ToString(),form.type+suffix,duration,true,t=>
                 {
-                    if(g!=2){capture.Apply(motion,t,tracked);return;}
-                    if(form.type==ZombieType.Runner)
+                    if(!sprint)
                     {
-                        // A fast flanking sprint spends longer in flight and
-                        // sweeps the planted foot back quickly on either side.
-                        const float cycle=4f*Mathf.PI,stance=.20f;
-                        float phase=t/duration;
-                        float offset=Mathf.Sin(cycle*(phase-stance))-Mathf.Sin(-cycle*stance);
-                        t=duration*(phase+.57f*offset/cycle);
+                        capture.Apply(motion,t,tracked);PlantFeet();
+                        if(g==0){Posture();Arms(0,0,false,Mathf.Sin(t/duration*Mathf.PI*2)*.15f);}
+                        else Pursuit(false);
+                        return;
                     }
-                    // The run take contains two strides, the walk one. Join the
-                    // two matching run phases at the middle of the source take.
-                    capture.Apply(motion,duration+t,tracked);
-                    float blend=Ease(Mathf.InverseLerp(duration*.48f,duration*.86f,t));
-                    if(blend>0)capture.Apply(motion,t,tracked,blend);
-                }
-                if(g==2)
-                {
-                    runFloor=float.PositiveInfinity;
-                    for(int frame=0;frame<=90;frame++){SampleGait(duration*frame/90);runFloor=Mathf.Min(runFloor,SoleFloor());}
-                }
-                locomotion[g]=Bake(form.type.ToString(),form.type+(g==0?"_Guard":g==1?"_Walk":"_Run"),duration,true,t=>
-                {
-                    float phase=t/duration;float wave=Mathf.Sin(phase*Mathf.PI*2);
-                    SampleGait(t);
-                    if(g==2)pelvis.position-=Vector3.up*runFloor;else PlantFeet();
-                    if(g==2&&(form.type==ZombieType.Brute||form.type==ZombieType.Bloater))
+                    float phase=t/duration,half=take*.5f;
+                    capture.Apply(motion,half+phase*half,tracked);
+                    float join=Ease(Mathf.InverseLerp(.48f,.86f,phase));
+                    if(join>0)capture.Apply(motion,phase*half,tracked,join);
+                    var hipLine=thighs[1].position-thighs[0].position;
+                    float roll=Mathf.Atan2(hipLine.y,hipLine.x)*Mathf.Rad2Deg;
+                    pelvis.rotation=Quaternion.AngleAxis(-.64f*roll,Vector3.forward)*pelvis.rotation;
+                    var hip=pelvis.position;hip.x*=.45f;
+                    hip.y=(heavyRun?.775f:.805f)+.065f*(.5f+.5f*Mathf.Cos(4*Mathf.PI*(phase-.025f)));
+                    pelvis.position=hip;
+
+                    float distance=(g==2?form.compactSpeed:form.runSpeed)*duration;
+                    var floors=SoleFloors();
+                    float compression=0;
+                    for(int leg=0;leg<2;leg++)
                     {
-                        // Carry the bulk low over the supporting leg while
-                        // keeping the planted foot and ankle orientation.
-                        pelvis.position-=Vector3.up*Mathf.Max(0,SoleFloor())*.78f;
-                        var load=V(Mathf.Clamp((feet[0].position.y-feet[1].position.y)*.15f,-.035f,.035f),-.065f,0);
-                        pelvis.position+=load;
-                        for(int side=0;side<2;side++)
-                        {
-                            var foot=feet[side];var ankle=foot.rotation;
-                            var goal=foot.position-load+Vector3.right*(side==0?-.052f:.052f);
-                            var knee=calves[side].position+Vector3.forward*.19f;
-                            PoseMath.ArmStable(thighs[side],calves[side],foot,goal,knee);
-                            foot.rotation=ankle;
-                        }
+                        // Both runs share contact phase and cycle time. During stance
+                        // the forefoot retreats by exactly the travelled root distance.
+                        const float contact=RevenantAsset.ContactDuration;
+                        float stride=Mathf.Repeat(phase-RevenantAsset.LeftContactPhase+leg*.5f,1f);
+                        float swing=Mathf.Clamp01((stride-contact)/(1-contact));
+                        float lift=Mathf.Sin(Mathf.PI*swing);
+                        lift*=lift;
+                        float toeZ=.095f+distance*(contact*.5f-stride+swing*swing*(3-2*swing));
+                        toeZ-=(g==2?.11f:.18f)*Mathf.Sin(2*Mathf.PI*swing)*lift;
+                        var foot=feet[leg];ankles[leg]=foot.rotation;
+                        var goal=foot.position;
+                        float lane=(heavyRun?.145f:.105f)*(leg==0?-1:1);
+                        goal.x+=Mathf.Lerp(lane,toes[leg].position.x,lift)-toes[leg].position.x;
+                        goal.z+=toeZ-toes[leg].position.z;
+                        goal.y+=(g==2?.19f:.26f)*lift-floors[leg];
+                        goals[leg]=goal;
+                        // Compress the pelvis only as far as needed for a reachable
+                        // plant. A straightened knee would otherwise drag the foot.
+                        float reach=Vector3.Distance(thighs[leg].position,calves[leg].position)+
+                            Vector3.Distance(calves[leg].position,foot.position)-.006f;
+                        var offset=thighs[leg].position-goal;
+                        float vertical=Mathf.Sqrt(Mathf.Max(0,reach*reach-offset.x*offset.x-offset.z*offset.z));
+                        compression=Mathf.Max(compression,offset.y-vertical);
                     }
-                    if(g==0){Posture();Arms(0,0,false,wave*.15f);}
-                    else Pursuit(g==2);
+                    pelvis.position-=Vector3.up*compression;
+                    for(int leg=0;leg<2;leg++)
+                    {
+                        var knee=calves[leg].position+Vector3.forward*.28f;
+                        PoseMath.ArmStable(thighs[leg],calves[leg],feet[leg],goals[leg],knee);
+                        feet[leg].rotation=ankles[leg];
+                    }
+                    Pursuit(true);
                 });
             }
+            form.idlePeriod=locomotion[0].length;form.walkPeriod=locomotion[1].length;form.runPeriod=cycle;
             string path=Dir+"/"+form.type+".controller";
             var controller=AssetDatabase.LoadAssetAtPath<AnimatorController>(path);
             if(controller==null)controller=AnimatorController.CreateAnimatorControllerAtPath(path);
@@ -518,7 +544,7 @@ public static class RevenantAnimationBuilder
             var parameters=controller.parameters;foreach(var p in parameters)if(p.name=="MoveMul"||p.name=="AttackMul")p.defaultFloat=1;controller.parameters=parameters;
             var machine=controller.layers[0].stateMachine;var loco=machine.AddState("Locomotion");machine.defaultState=loco;
             var blend=new BlendTree{name="Undead locomotion",blendParameter="Speed",useAutomaticThresholds=false};AssetDatabase.AddObjectToAsset(blend,controller);
-            blend.AddChild(locomotion[0],0);blend.AddChild(locomotion[1],form.walkSpeed);blend.AddChild(locomotion[2],form.runSpeed);loco.motion=blend;loco.speedParameter="MoveMul";loco.speedParameterActive=true;
+            blend.AddChild(locomotion[0],0);blend.AddChild(locomotion[1],form.walkSpeed);blend.AddChild(locomotion[2],form.compactSpeed);blend.AddChild(locomotion[3],form.runSpeed);loco.motion=blend;loco.speedParameter="MoveMul";loco.speedParameterActive=true;
             var attack=machine.AddState("Attack");attack.speedParameter="AttackMul";attack.speedParameterActive=true;
             var strikes=new BlendTree{name="Revenant attacks",blendParameter="AttackStyle",useAutomaticThresholds=false};AssetDatabase.AddObjectToAsset(strikes,controller);
             for(int style=0;style<form.attacks.Length;style++)strikes.AddChild(form.attacks[style],style);attack.motion=strikes;
@@ -533,6 +559,6 @@ public static class RevenantAnimationBuilder
         }
         File.WriteAllText("Tools/ArtPipeline/Revenants/actions.json",JsonUtility.ToJson(new ActionExport{actions=actions.ToArray()}));
         RevenantAnimationOptimization.Finish();
-        UnityEngine.Object.DestroyImmediate(go);EditorUtility.SetDirty(data);AssetDatabase.SaveAssets();Debug.Log("[Revenants] Baked "+data.forms.Sum(f=>f.attacks.Length)+" attacks, 24 seamless locomotion clips and two deaths on the deformation rig");
+        UnityEngine.Object.DestroyImmediate(go);EditorUtility.SetDirty(data);AssetDatabase.SaveAssets();Debug.Log("[Revenants] Baked "+data.forms.Sum(f=>f.attacks.Length)+" attacks, 32 seamless locomotion clips and two deaths on the deformation rig");
     }
 }

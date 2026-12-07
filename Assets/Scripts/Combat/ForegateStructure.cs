@@ -196,9 +196,13 @@ public sealed class ForegateStructure : MonoBehaviour
 
     public void SetOpen(float fraction)
     {
-        float angle = 96 * Mathf.Clamp01(fraction);
-        WestLeaf.localRotation = Quaternion.Euler(0, angle, 0);
-        EastLeaf.localRotation = Quaternion.Euler(0, -angle, 0);
+        SetLeaves(fraction, fraction);
+    }
+
+    internal void SetLeaves(float west, float east)
+    {
+        WestLeaf.localRotation = Quaternion.Euler(0, 96f * Mathf.Clamp01(west), 0);
+        EastLeaf.localRotation = Quaternion.Euler(0, -96f * Mathf.Clamp01(east), 0);
     }
 
     void Ramp(string name, Vector3 low, Vector3 high, float width)

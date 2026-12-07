@@ -11,6 +11,11 @@ public sealed class RevenantGrounding : MonoBehaviour
     readonly Vector3[] target=new Vector3[2],normal=new Vector3[2];
     readonly Quaternion[] rotation=new Quaternion[2], poseBeforeGrounding=new Quaternion[6];
     readonly float[] delta=new float[2];
+    readonly Transform[] toe=new Transform[2];
+    readonly Vector3[] plantedAt=new Vector3[2];
+    readonly bool[] planted=new bool[2];
+    static readonly int Locomotion=Animator.StringToHash("Locomotion");
+    Animator animator;
     Transform pelvis;
     RevenantVisual visual;
     EnemyController brain;
@@ -25,6 +30,9 @@ public sealed class RevenantGrounding : MonoBehaviour
         visual=owner;brain=GetComponent<EnemyController>();pelvis=bones["Base HumanPelvis"];
         thigh[0]=bones["Base HumanLLegThigh"];calf[0]=bones["Base HumanLLegCalf"];foot[0]=bones["Base HumanLLegFoot"];
         thigh[1]=bones["Base HumanRThigh"];calf[1]=bones["Base HumanRCalf"];foot[1]=bones["Base HumanRFoot"];
+        toe[0]=bones["Base HumanLLegDigit11"];toe[1]=bones["Base HumanRDigit11"];
+        animator=GetComponent<Animator>();
+        planted[0]=planted[1]=false;
     }
 
     bool Floor(Vector3 point,out RaycastHit closest)
@@ -67,7 +75,8 @@ public sealed class RevenantGrounding : MonoBehaviour
 
     void LateUpdate()
     {
-        if (visual == null || !visual.CanAdjustPose) return;
+        if (visual == null || !visual.CanAdjustPose) {planted[0]=planted[1]=false;return;}
+        if (brain != null && brain.SiegeRise >= 0f) { BodyOffset = 0f; HasGround = false;planted[0]=planted[1]=false; return; }
         if(brain!=null&&brain.IsDead)
         {
             GroundPelvis(); // Keep the fall grounded; don't cancel corpse sinking.
@@ -86,15 +95,35 @@ public sealed class RevenantGrounding : MonoBehaviour
         }
         BodyOffset=Mathf.Min(delta[0],delta[1]);
         GroundPelvis();
-        if(visual.DetailLevel>=2)return;
+        if(visual.DetailLevel>=2){planted[0]=planted[1]=false;return;}
+        var state=animator.GetCurrentAnimatorStateInfo(0);
+        bool sprint=brain!=null&&brain.GaitSpeed>=visual.Form.compactSpeed&&state.shortNameHash==Locomotion&&!animator.IsInTransition(0);
         for(int side=0;side<2;side++)
         {
-            if(Mathf.Abs(delta[side]-BodyOffset)<.001f&&normal[side].y>.999f)continue;
+            float phase=Mathf.Repeat(state.normalizedTime-RevenantAsset.LeftContactPhase+side*.5f,1);
+            Vector3 plantOffset=Vector3.zero;
+            if(sprint&&phase<RevenantAsset.ContactDuration)
+            {
+                // Track the ball of the foot as the heel rolls, including the
+                // lateral travel introduced by steering around another body.
+                var current=toe[side].position;
+                if(!planted[side])plantedAt[side]=current;
+                planted[side]=true;
+                plantOffset=plantedAt[side]-current;plantOffset.y=0;
+                if(plantOffset.sqrMagnitude>.28f*.28f*scale*scale)
+                {
+                    plantedAt[side]=current;plantOffset=Vector3.zero;
+                }
+                float release=Mathf.Clamp01((RevenantAsset.ContactDuration-phase)/.055f);
+                plantOffset*=Mathf.SmoothStep(0,1,release);
+            }
+            else planted[side]=false;
+            if(plantOffset.sqrMagnitude<.000001f&&Mathf.Abs(delta[side]-BodyOffset)<.001f&&normal[side].y>.999f)continue;
             adjustedLegs |= 1 << side;
             poseBeforeGrounding[side * 3] = thigh[side].localRotation;
             poseBeforeGrounding[side * 3 + 1] = calf[side].localRotation;
             poseBeforeGrounding[side * 3 + 2] = foot[side].localRotation;
-            var goal=target[side]+Vector3.up*delta[side];
+            var goal=target[side]+Vector3.up*delta[side]+plantOffset;
             // The captured ankle height retains toe-off and swing clearance.
             PoseMath.ArmStable(thigh[side],calf[side],foot[side],goal,calf[side].position+transform.forward*.04f*scale);
             float plant=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.10f,.22f,(target[side].y-transform.position.y)/scale));

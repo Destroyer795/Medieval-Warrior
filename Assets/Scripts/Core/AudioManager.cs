@@ -14,7 +14,8 @@ public class AudioManager : MonoBehaviour
     static readonly string[] combatBank={"sword_swing","sword_hit","shield_block","bow_draw","bow_release","arrow_hit","arrow_flesh","dodge","player_hurt",
         "zombie_groan0","zombie_groan1","zombie_groan2","zombie_attack","zombie_die","brute_roar","spit","splat","bloater_fuse","explosion","emerge",
         "parry","thunder_guard","phantom_cleave","splinter","boss_horn","wave_horn","victory","defeat","ambient_meadow","music_battle",
-        "ambient_last_stand","last_stand_rain","last_stand_thunder","music_last_stand"};
+        "ambient_last_stand","last_stand_rain","last_stand_thunder","music_last_stand",
+        "gate_wood_0","gate_wood_1","gate_break","gate_open"};
 
     static AudioManager Instance
     {
@@ -138,11 +139,17 @@ public class AudioManager : MonoBehaviour
         return true;
     }
 
-    public static void GateImpact(Vector3 position, bool warning)
+    static bool alternateOak;
+    public static void GateImpact(Vector3 position, bool breaks)
     {
-        PlayAt("keep_impact", position, 1f, .07f, 1f, 18000f, 60, .85f, 7, 60);
-        if (warning) Play2D("shield_block", .8f, 1.09f);
+        alternateOak = !alternateOak;
+        string cue = breaks ? "gate_break" : alternateOak ? "gate_wood_0" : "gate_wood_1";
+        // Keep the body of the oak hit audible from the parapet.
+        PlayAt(cue, position, breaks ? 1f : .91f, .08f, 1f, 2700f, breaks ? 16 : 32, .73f, 16f, 70f);
     }
+
+    public static void GateOpening(Vector3 position) =>
+        PlayAt("gate_open", position, 1f, 0f, 1f, 3600f, 12, .62f, 18f, 75f);
 
     public static void PlayPlayerDamage(Vector3 position, float damage, float healthFraction, bool blocked)
     {

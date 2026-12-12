@@ -39,6 +39,9 @@ public static class RevenantAnimationOptimization
     {
         foreach(var binding in AnimationUtility.GetCurveBindings(clip))
         {
+            // The error metric measures the skeleton. Preserve the sculpted
+            // finger curves verbatim and include them in the total key budget.
+            if(binding.type!=typeof(Transform))continue;
             var source=AnimationUtility.GetEditorCurve(clip,binding);if(source.length<=2)continue;
             var keys=source.keys;var samples=new List<Keyframe>(keys.Length*2);
             for(int i=0;i<keys.Length;i++)

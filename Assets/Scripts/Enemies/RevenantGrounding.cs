@@ -100,9 +100,11 @@ public sealed class RevenantGrounding : MonoBehaviour
         bool sprint=brain!=null&&brain.GaitSpeed>=visual.Form.compactSpeed&&state.shortNameHash==Locomotion&&!animator.IsInTransition(0);
         for(int side=0;side<2;side++)
         {
-            float phase=Mathf.Repeat(state.normalizedTime-RevenantAsset.LeftContactPhase+side*.5f,1);
+            var step=sprint?RevenantAsset.FootAt(visual.Form.type,side,state.normalizedTime):default;
+            float phase=step.elapsed;
             Vector3 plantOffset=Vector3.zero;
-            if(sprint&&phase<RevenantAsset.ContactDuration)
+            float support=step.support;
+            if(sprint&&phase<support)
             {
                 // Track the ball of the foot as the heel rolls, including the
                 // lateral travel introduced by steering around another body.
@@ -114,7 +116,7 @@ public sealed class RevenantGrounding : MonoBehaviour
                 {
                     plantedAt[side]=current;plantOffset=Vector3.zero;
                 }
-                float release=Mathf.Clamp01((RevenantAsset.ContactDuration-phase)/.055f);
+                float release=Mathf.Clamp01((support-phase)/.055f);
                 plantOffset*=Mathf.SmoothStep(0,1,release);
             }
             else planted[side]=false;

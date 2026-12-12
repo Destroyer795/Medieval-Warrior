@@ -308,7 +308,7 @@ public static class GameplayBuilder
             var ph = player.GetComponent<PlayerHealth>();
             if (ph != null) { ph.maxHealth = 100; EditorUtility.SetDirty(ph); }
             var pc = player.GetComponent<PlayerControlSpeed>();
-            if (pc != null) { pc.walkSpeed = 3.4f; pc.runSpeed = 6.8f; pc.blockSpeed = 1.8f; EditorUtility.SetDirty(pc); }
+            if (pc != null) { pc.walkSpeed = PlayerControlSpeed.VillageWalkSpeed; pc.runSpeed = 6.8f; pc.blockSpeed = 1.8f; EditorUtility.SetDirty(pc); }
             if (player.GetComponent<KnightAppearance>() == null) player.AddComponent<KnightAppearance>();
             var obstacle = player.GetComponent<NavMeshObstacle>();
             if (obstacle != null) { obstacle.carving = false; EditorUtility.SetDirty(obstacle); } // carving a hole round the player made zombies path oddly

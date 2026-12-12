@@ -4,7 +4,40 @@ using UnityEngine;
 [CreateAssetMenu(menuName="Medieval Warrior/Revenant roster")]
 public sealed class RevenantAsset : ScriptableObject
 {
-    public const float LeftContactPhase=.12f,ContactDuration=.32f;
+    public const float LeftContactPhase=.12f;
+
+    // A short catch step follows a longer push. Keep this clock shared with
+    // the baked tracks and terrain IK so both feet lock on their actual contact.
+    // A loop contains two strides. Times inside a Footfall are measured in
+    // strides, so the baker and navigation can use the same ground velocity.
+    public struct Footfall
+    {
+        public float elapsed,period,support,nextSupport;
+        public bool alternate;
+        public float Swing=>Mathf.InverseLerp(support,period,elapsed);
+    }
+
+    public static float ContactAt(ZombieType type,int leg,int stride)
+    {
+        float gap=type switch { ZombieType.Spitter=>.55f,ZombieType.Bulwark=>.535f,ZombieType.Runner=>.47f,
+            ZombieType.Brute=>.455f,ZombieType.Bloater=>.445f,_=>.465f};
+        if((stride&1)!=0)gap+=gap>.5f?-.069f:.063f;
+        return LeftContactPhase+stride+(leg==0?0:gap);
+    }
+
+    public static Footfall FootAt(ZombieType type,int leg,float normalizedTime)
+    {
+        float clock=2*Mathf.Repeat(normalizedTime,1);
+        int stride=Mathf.FloorToInt(clock-LeftContactPhase);
+        if(clock<ContactAt(type,leg,stride))stride--;
+        float start=ContactAt(type,leg,stride),next=ContactAt(type,leg,stride+1);
+        // The captured sprinter leaves the ground before the opposite landing.
+        // Heavier torsos spend a larger fraction of each step under load.
+        float loaded=type==ZombieType.Runner?.65f:type==ZombieType.Brute||type==ZombieType.Bloater||type==ZombieType.Warlord?.76f:.69f;
+        return new Footfall{elapsed=clock-start,period=next-start,alternate=(stride&1)!=0,
+            support=(ContactAt(type,1-leg,stride+leg)-start)*loaded,
+            nextSupport=(ContactAt(type,1-leg,stride+leg+1)-next)*loaded};
+    }
     [Serializable] public class BladeTrack
     {
         public float duration;

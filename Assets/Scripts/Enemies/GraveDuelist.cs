@@ -84,7 +84,7 @@ public sealed class GraveDuelist : MonoBehaviour
         agent = gameObject.AddComponent<NavMeshAgent>();
         agent.height = capsule.height;
         agent.radius = capsule.radius;
-        agent.speed = control.walkSpeed;
+        agent.speed = ZombieTypes.TravelLimit(control);
         agent.acceleration = 15f;
         agent.stoppingDistance = Mathf.Max(.65f, reach - .55f);
         agent.updateRotation = false;

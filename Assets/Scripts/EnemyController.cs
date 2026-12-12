@@ -112,7 +112,12 @@ public class EnemyController : MonoBehaviour
     bool outerAttackKnight;
     float breachSide, approachSide, approachDepth, stridePhase, surgeSpeed, fieldShoulder;
     Vector3 previousGaitPosition;
+    const float RunningPlantSeconds=.24f;
+    Vector3 runningStrikeHeading;
+    float runningStrikeSpeed,runningPlantTime;
     internal float GaitSpeed {get;private set;}
+    internal bool PursuingKnight => isActiveAndEnabled && player!=null && outerOrder==null &&
+        !PressingCrowd && !awaitingRoyalVolley && (state==State.Charge || runningStrikeSpeed>0 || (state==State.Hunt && siegeGate==null));
     int outerStage;
     bool crossingBreach, hasGateStance;
     Vector3 gateStance;
@@ -235,7 +240,6 @@ public class EnemyController : MonoBehaviour
 
         if (navAgent != null)
         {
-            navAgent.speed = baseSpeed*HordeDirector.Speed;
             navAgent.acceleration = 14f;
             navAgent.angularSpeed = 540f;
             if(t==ZombieType.Runner){navAgent.acceleration=44f;navAgent.angularSpeed=900f;}
@@ -267,6 +271,7 @@ public class EnemyController : MonoBehaviour
             playerCapsule = playerObj.GetComponent<CapsuleCollider>();
             playerControl = playerObj.GetComponent<PlayerControlSpeed>();
         }
+        if(navAgent!=null)navAgent.speed=GroundSpeed(baseSpeed);
         nextCharge = Time.time + UnityEngine.Random.Range(4f, 9f);
 
         circleAngle = UnityEngine.Random.Range(0f, 360f);
@@ -373,7 +378,7 @@ public class EnemyController : MonoBehaviour
         approachSide = UnityEngine.Random.Range(-3.25f, 3.25f);
         approachDepth = UnityEngine.Random.Range(-11f, -7f);
         stridePhase = UnityEngine.Random.Range(0f, Mathf.PI * 2f);
-        surgeSpeed = UnityEngine.Random.Range(4.8f, 7.3f);
+        surgeSpeed = baseSpeed * UnityEngine.Random.Range(1.06f, 1.28f);
         attackTimer = Time.time + UnityEngine.Random.Range(.1f, .65f);
         if (emerge) StartEmerging();
     }
@@ -527,7 +532,7 @@ public class EnemyController : MonoBehaviour
     {
         if (delta.sqrMagnitude < .000004f) return;
         TrackCrowdPressure(delta);
-        float allowance = Mathf.Min(speed * Time.deltaTime, delta.magnitude);
+        float allowance = Mathf.Min(GroundSpeed(speed) * Time.deltaTime, delta.magnitude);
         Vector3 direction = delta.normalized;
         Vector3 step = ClearStep(direction * allowance);
         if (rush && Vector3.Dot(step, direction) < allowance * .72f)
@@ -586,6 +591,7 @@ public class EnemyController : MonoBehaviour
         if(HasAttackMotion(state)&&(s==State.Hunt||s==State.Circle||s==State.Kite||s==State.Staggered)&&animator!=null&&animator.isInitialized)
             animator.CrossFadeInFixedTime("Locomotion",.07f);
         state = s;
+        runningStrikeSpeed=runningPlantTime=0;
         objectiveSwing = false;
         stateTimer = 0f;
         hitDealt = false;
@@ -714,9 +720,38 @@ public class EnemyController : MonoBehaviour
             !SiegeEscort && NavMesh.SamplePosition(player.position + player.right * ((GetInstanceID() & 1) == 0 ? 2 : -2)
                 - player.forward, out var flank, 1.2f, navAgent.areaMask))
             pursuit = flank.position;
+        // Aim for a reachable striking position. Steering directly through the
+        // knight's obstacle makes navigation sidestep and slow before contact.
+        float walkerContact=GateReach+KnightRadius-.075f;
+        if(type==ZombieType.Walker && hasToken && d>walkerContact && d<5f)
+        {
+            float standOff=Mathf.Max(0,walkerContact-navAgent.stoppingDistance-.08f);
+            Vector3 stand=player.position+Flat(transform.position-player.position).normalized*standOff;
+            if(!NavMesh.Raycast(navAgent.nextPosition,stand,out _,navAgent.areaMask))pursuit=stand;
+        }
         Chase(pursuit, baseSpeed);
 
-        if (hasToken && d <= attackRange && Time.time >= attackTimer) BeginAttack();
+        if(!hasToken||Time.time<attackTimer||Time.deltaTime<=0)return;
+        // The Walker commits its current line for one last braking step.
+        // A knight stepping away can still evade the same contact test.
+        if(type==ZombieType.Walker && d<attackRange+.65f)
+        {
+            // Sample the root after crowd separation. The agent can report
+            // forward velocity while a body holds the actual character still.
+            Vector3 step=Flat(transform.position-previousGaitPosition);
+            float speed=Mathf.Min(step.magnitude/Time.deltaTime,ZombieTypes.TravelLimit(playerControl));
+            float alignment=Vector3.Dot(step.normalized,Flat(player.position-transform.position).normalized);
+            float strikeLine=Mathf.Min(attackRange,walkerContact);
+            if(speed>=.63f*revenant.Form.compactSpeed*transform.lossyScale.z && alignment>.62f &&
+               d<=strikeLine+alignment*speed*RunningPlantSeconds*(2f/3f) && HasLineOfSight())
+            {
+                BeginAttackMotion(State.Attack,true);
+                runningStrikeHeading=step.normalized;runningStrikeSpeed=speed;
+                AudioManager.PlayZombieVoice("zombie_attack",transform.position,type);
+                return;
+            }
+        }
+        if(d<=(type==ZombieType.Walker?Mathf.Min(attackRange,walkerContact+.03f):attackRange))BeginAttack();
     }
 
     void UpdateRunner()
@@ -725,7 +760,7 @@ public class EnemyController : MonoBehaviour
         bool behind=RunnerBehind;
         Vector3 radial=Flat(transform.position-player.position).normalized;
         float facing=Vector3.Dot(radial,Flat(player.forward).normalized);
-        if(Time.time<runnerWithdrawUntil){Chase(runnerGoal,baseSpeed*1.55f);return;}
+        if(Time.time<runnerWithdrawUntil){Chase(runnerGoal,baseSpeed*1.06f);return;}
         if(hasToken&&facing>.2f){ReleaseToken();runnerDecisionAt=0;}
         // Sprint the final rear quarter instead of waiting for a perfect rear
         // position before committing. Strike authorization still requires it.
@@ -735,7 +770,7 @@ public class EnemyController : MonoBehaviour
         {
             if(behind&&distance<=attackRange&&Time.time>=attackTimer&&HasLineOfSight()){BeginAttack();return;}
             Vector3 lead=playerHealth!=null?Vector3.ClampMagnitude(Flat(playerHealth.Velocity)*.20f,1.3f):Vector3.zero;
-            Chase(player.position+lead-player.forward*.6f+player.right*runnerRearOffset,baseSpeed*1.6f);
+            Chase(player.position+lead-player.forward*.6f+player.right*runnerRearOffset,baseSpeed*1.10f);
             return;
         }
         // Respond once to the visible preparation of a nearby sword swing.
@@ -746,7 +781,7 @@ public class EnemyController : MonoBehaviour
         bool reached=Flat(runnerGoal-transform.position).sqrMagnitude<.65f;
         if(Time.time>=runnerDecisionAt||reached||Flat(runnerGoal-player.position).sqrMagnitude>100)
             ChooseRunnerRoute();
-        Chase(runnerGoal,baseSpeed*Mathf.Max(runnerBurst,IsBeingAimedAt()?1.65f:1.45f));
+        Chase(runnerGoal,baseSpeed*(IsBeingAimedAt()?1.12f:runnerBurst));
     }
 
     void ChooseRunnerRoute()
@@ -762,8 +797,8 @@ public class EnemyController : MonoBehaviour
             runnerSideUntil=Time.time+UnityEngine.Random.Range(1.3f,2.3f);
         }
         runnerRearOffset=UnityEngine.Random.Range(-.4f,.4f);
-        runnerBurst=UnityEngine.Random.Range(1.45f,1.75f);
-        float radius=UnityEngine.Random.Range(3.7f,4.9f);
+        runnerBurst=UnityEngine.Random.Range(.94f,1.09f);
+        float radius=UnityEngine.Random.Range(2.6f,3.9f);
         float step=UnityEngine.Random.Range(55f,80f)*runnerSide;
         float angle=Mathf.Abs(bearing)>110?180+UnityEngine.Random.Range(-32f,32f):bearing+step;
         bool accepted=false;
@@ -780,7 +815,7 @@ public class EnemyController : MonoBehaviour
                     float t=Mathf.Clamp01(-Vector3.Dot(a,segment)/Mathf.Max(.001f,segment.sqrMagnitude));
                     // Close spawns may retreat out, but routes must not shortcut
                     // through the warrior to reach a point on the far side.
-                    if((a+segment*t).sqrMagnitude<Mathf.Min(2.3f*2.3f,Flat(transform.position-player.position).sqrMagnitude*.85f)){safe=false;break;}
+                if((a+segment*t).sqrMagnitude<Mathf.Min(1.85f*1.85f,Flat(transform.position-player.position).sqrMagnitude*.85f)){safe=false;break;}
                 }
                 if(safe){runnerGoal=hit.position;accepted=true;break;}
             }
@@ -815,7 +850,7 @@ public class EnemyController : MonoBehaviour
         else AudioManager.PlayZombieVoice("zombie_attack", transform.position, type);
     }
 
-    void BeginAttackMotion(State next)
+    void BeginAttackMotion(State next,bool finishStride=false)
     {
         SetState(next);
         int count = revenant.Form.attacks.Length;
@@ -832,12 +867,36 @@ public class EnemyController : MonoBehaviour
         AttackSpeed = UnityEngine.Random.Range(1f - variation, 1f + variation);
         animator.SetFloat("AttackStyle", AttackStyle);
         if (pAttackMul) animator.SetFloat(hAttackMul, AttackSpeed);
-        if (pAttack) animator.CrossFadeInFixedTime("Attack", .055f, 0, 0f);
+        if (pAttack&&!finishStride) animator.CrossFadeInFixedTime("Attack", .055f, 0, 0f);
+    }
+
+    void FinishRunningPlant()
+    {
+        float elapsed=Mathf.Min(stateTimer/AttackSpeed,RunningPlantSeconds);
+        if(elapsed<=runningPlantTime)return;
+        float before=runningPlantTime/RunningPlantSeconds;
+        runningPlantTime=elapsed;
+        float after=runningPlantTime/RunningPlantSeconds;
+        // Integral of (1-t²) brakes to zero at the plant and gives the same
+        // travel at high or low frame rates, including a skipped windup frame.
+        float Travel(float t)=>t-t*t*t/3f;
+        float step=runningStrikeSpeed*RunningPlantSeconds*(Travel(after)-Travel(before));
+        float room=Mathf.Max(0,DistanceToPlayer-BodyRadius-KnightRadius-.06f);
+        Vector3 motion=runningStrikeHeading*Mathf.Min(step,room);
+        if(NavMesh.Raycast(navAgent.nextPosition,navAgent.nextPosition+motion,out var edge,navAgent.areaMask))
+            motion=Vector3.ClampMagnitude(motion,Mathf.Max(0,edge.distance-.035f));
+        Vector3 allowed=ShieldInLane(1.45f)?Vector3.zero:MoveSolidAgent(motion);
+        // If another body or the lane edge cuts the step short, release the
+        // strike pose immediately. The damage clock still runs to windup.
+        if(after<1f&&Vector3.Dot(allowed,runningStrikeHeading)>=step-.0001f && allowed.sqrMagnitude>0f)return;
+        runningStrikeSpeed=0;
+        if(pAttack)animator.CrossFadeInFixedTime("Attack",.07f,0,stateTimer);
     }
 
     void UpdateAttack()
     {
         if (objectiveSwing) { UpdateObjectiveSwing(); return; }
+        if(runningStrikeSpeed>0)FinishRunningPlant();
         if(type==ZombieType.Runner&&!hitDealt&&!RunnerBehind)
         {
             ReleaseToken();runnerDecisionAt=0;SetState(State.Hunt);return;
@@ -851,7 +910,7 @@ public class EnemyController : MonoBehaviour
             if(!hitDealt&&stateTimer<Stats.windup-.065f)
             {
                 Vector3 lead=playerHealth!=null?Vector3.ClampMagnitude(Flat(playerHealth.Velocity)*.16f,1.1f):Vector3.zero;
-                Chase(player.position+lead-player.forward*.45f,baseSpeed*1.45f);
+                Chase(player.position+lead-player.forward*.45f,baseSpeed*1.06f);
             }
             else navAgent.isStopped=true;
         }
@@ -1047,11 +1106,15 @@ public class EnemyController : MonoBehaviour
         RememberSolidPosition();
     }
 
-    void MoveSolidAgent(Vector3 movement)
+    Vector3 MoveSolidAgent(Vector3 movement)
     {
-        navAgent.Move(RevenantCrowd.ClipMove(this, transform.position, movement));
+        var allowed=RevenantCrowd.ClipMove(this,transform.position,movement);
+        navAgent.Move(allowed);
         KeepBodiesApart();
+        return allowed;
     }
+
+    float GroundSpeed(float requested) => Mathf.Min(requested*HordeDirector.Speed,ZombieTypes.TravelLimit(playerControl));
 
     void Chase(Vector3 target, float speed)
     {
@@ -1061,7 +1124,7 @@ public class EnemyController : MonoBehaviour
             return;
         }
         navAgent.isStopped = false;
-        navAgent.speed = speed*HordeDirector.Speed;
+        navAgent.speed = GroundSpeed(speed);
 
         if (detourTimer > 0f)
         {
@@ -1135,7 +1198,7 @@ public class EnemyController : MonoBehaviour
         Vector3 step=Flat(transform.position-previousGaitPosition);
         previousGaitPosition=transform.position;
         if(animator==null||elapsed<=0)return;
-        bool travelling=state==State.Hunt||state==State.Circle||state==State.Kite||state==State.Charge;
+        bool travelling=state==State.Hunt||state==State.Circle||state==State.Kite||state==State.Charge||runningStrikeSpeed>0;
         GaitSpeed=travelling?step.magnitude/(elapsed*Mathf.Max(.01f,transform.lossyScale.z)):0;
         revenant.Form.TravelParameters(GaitSpeed,out float blend,out float cadence);
         if(pMoveMul)animator.SetFloat(hMoveMul,cadence);
@@ -1434,8 +1497,8 @@ public class EnemyController : MonoBehaviour
     PlayerControlSpeed playerControl;
     float nextCharge, nextSummon;
     Vector3 chargeDir;
-    float chargeWindup;
-    float ChargeSpeed => baseSpeed * HordeDirector.Speed * 2.6f;
+    float chargeWindup,chargeRunTime;
+    float ChargeSpeed => GroundSpeed(baseSpeed*2.6f);
     bool chargeHit;
     readonly System.Collections.Generic.List<EnemyController> summoned = new System.Collections.Generic.List<EnemyController>();
 
@@ -1452,6 +1515,8 @@ public class EnemyController : MonoBehaviour
     {
         SetState(State.Charge);
         chargeWindup = .65f / UnityEngine.Random.Range(.82f, 1.18f);
+        // A committed charge can still cover its starting distance at the capped pace.
+        chargeRunTime=Mathf.Clamp((DistanceToPlayer+.3f)/Mathf.Max(.1f,ChargeSpeed),1.5f,5.2f);
         chargeHit = false;
         chargeDir = Flat(player.position - transform.position).normalized;
         AudioManager.PlayZombieVoice("brute_roar", transform.position, type);
@@ -1460,7 +1525,6 @@ public class EnemyController : MonoBehaviour
 
     void UpdateCharge()
     {
-        const float run = 1.5f;
         float windup = chargeWindup;
         if (stateTimer < windup)
         {
@@ -1485,8 +1549,8 @@ public class EnemyController : MonoBehaviour
             FX.Shake(0.7f);
             AudioManager.PlayAt("shield_block", transform.position, 0.8f);
         }
-        bool blocked = (transform.position - before).magnitude < baseSpeed * Time.deltaTime * 0.5f;   // ran into a wall
-        if (stateTimer > windup + run || chargeHit || blocked && stateTimer > windup + 0.2f)
+        bool blocked = (transform.position - before).magnitude < ChargeSpeed * Time.deltaTime * 0.5f;
+        if (stateTimer > windup + chargeRunTime || chargeHit || blocked && stateTimer > windup + 0.2f)
         {
             if (blocked && !chargeHit) { FX.Dust(transform.position + chargeDir, 1.2f, 12); FX.Shake(0.3f); }
             nextCharge = Time.time + UnityEngine.Random.Range(9f, 14f);

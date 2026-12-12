@@ -51,6 +51,13 @@ public sealed class RevenantVisual : MonoBehaviour
     bool riseApplied;
     Quaternion leftPalmBeforeRise, rightPalmBeforeRise, pelvisBeforeRise;
     Transform pelvis;
+    float huntWeight,huntYaw,huntPitch,grabWeight;
+    bool huntApplied;
+    Transform reachingUpper,reachingFore;
+    int[] openShape={-1,-1},hookShape={-1,-1};
+    int reachingSide=-1;
+    Vector2 fingersBeforeReach;
+    Quaternion chestBeforeHunt,headBeforeHunt,upperBeforeHunt,foreBeforeHunt;
     int level;
     MeshRenderer hair,helmet,sword;
     bool hidden;
@@ -124,6 +131,16 @@ public sealed class RevenantVisual : MonoBehaviour
         }
         if(refresh)visual.Dress(data,type);
         visual.Body.sharedMesh=visual.Form.mesh;
+        if(refresh)
+        {
+            for(int side=0;side<2;side++)
+            {
+                string suffix=side==0?"L":"R";
+                visual.openShape[side]=visual.Form.mesh.GetBlendShapeIndex("Open"+suffix);
+                visual.hookShape[side]=visual.Form.mesh.GetBlendShapeIndex("Hook"+suffix);
+            }
+            visual.reachingSide=-1;
+        }
         visual.Body.localBounds=new Bounds(new Vector3(0,1,0),new Vector3(2.8f,2.8f,2.8f));
         var animator=root.GetComponent<Animator>();
         if(animator!=null&&visual.Form.controller!=null)
@@ -227,6 +244,23 @@ public sealed class RevenantVisual : MonoBehaviour
             chest.localRotation = chestBeforeRecoil;
             recoilApplied = false;
         }
+        if(huntApplied)
+        {
+            if(reachingSide>=0)
+            {
+                Body.SetBlendShapeWeight(openShape[reachingSide],fingersBeforeReach.x);
+                Body.SetBlendShapeWeight(hookShape[reachingSide],fingersBeforeReach.y);
+                reachingSide=-1;
+            }
+            chest.localRotation=chestBeforeHunt;
+            headMount.localRotation=headBeforeHunt;
+            if(reachingUpper!=null)
+            {
+                reachingUpper.localRotation=upperBeforeHunt;
+                reachingFore.localRotation=foreBeforeHunt;
+            }
+            huntApplied=false;
+        }
     }
 
     void LateUpdate()
@@ -254,6 +288,7 @@ public sealed class RevenantVisual : MonoBehaviour
             return;
         }
         if (!CanAdjustPose) return;
+        PoseClosingChase();
         // Match the authored charge/strike/fall while the overlay is absent.
         // Apply recovery before the shield solve so the shield stays outward.
         float phase=(Time.time-reactionAt)/.18f;
@@ -266,6 +301,71 @@ public sealed class RevenantVisual : MonoBehaviour
         }
         if (Form.type == ZombieType.Bulwark) PoseLoweredShield();
         PoseCrowdPressure();
+    }
+
+    void PoseClosingChase()
+    {
+        if(level!=0||brain.player==null||brain.IsStaggered||brain.PressingCrowd||brain.Emerging)
+        {
+            huntWeight=grabWeight=0;return;
+        }
+        // Aim using the actual approach angle. A flanker looking across the
+        // player or a soldier charging a gate keeps its authored carry.
+        bool closing=brain.PursuingKnight&&brain.GaitSpeed>=.1f;
+        if(!closing&&huntWeight<=0){grabWeight=0;return;}
+        Vector3 target=brain.player.position+Vector3.up*1.32f;
+        Vector3 local=transform.InverseTransformDirection(target-headMount.position);
+        float distance=Mathf.Sqrt(local.x*local.x+local.z*local.z);
+        float yaw=Mathf.Atan2(local.x,local.z)*Mathf.Rad2Deg;
+        float range=1-Mathf.InverseLerp(3f,9f,distance);
+        float facing=1-Mathf.InverseLerp(25f,65f,Mathf.Abs(yaw));
+        float blend=1-Mathf.Exp(-10*Time.deltaTime);
+        huntYaw=Mathf.Lerp(huntYaw,Mathf.Clamp(yaw,-34f,34f),blend);
+        huntPitch=Mathf.Lerp(huntPitch,Mathf.Clamp(-Mathf.Atan2(local.y,Mathf.Max(.1f,distance))*Mathf.Rad2Deg,-16f,19f),blend);
+        huntWeight=closing?Mathf.Lerp(huntWeight,range*facing*Mathf.Clamp01(brain.GaitSpeed/Form.compactSpeed),blend)
+            :Mathf.MoveTowards(huntWeight,0,Time.deltaTime*12f);
+        if(huntWeight<.01f){grabWeight=0;return;}
+        // A melee pursuer raises one hand on the last approach to contact.
+        // Turning away or entering the authored strike releases that hand.
+        bool canGrab=!Armed(Form.type)&&Form.type!=ZombieType.Spitter;
+        float reachRange=brain.Stats.attackRange;
+        float finalStep=Mathf.SmoothStep(0,1,Mathf.InverseLerp(reachRange+1.5f,reachRange+.30f,distance));
+        float intent=closing&&canGrab?finalStep*facing:0;
+        grabWeight=Mathf.MoveTowards(grabWeight,intent,Time.deltaTime*(closing?8f:12f));
+        bool left=pressPhase<Mathf.PI;
+        chestBeforeHunt=chest.localRotation;headBeforeHunt=headMount.localRotation;
+        huntApplied=true;reachingUpper=null;
+        Quaternion face=headMount.rotation;
+        float lead=left?1:-1;
+        // Fix on the target over several steps. Lower and turn a single
+        // shoulder into the approach while the face stays aimed at the knight.
+        float twist=canGrab?lead*Mathf.Lerp(7,12,grabWeight):0;
+        chest.rotation=Quaternion.AngleAxis((canGrab?lead*4:0)*huntWeight,transform.forward)*
+            Quaternion.AngleAxis(huntWeight*2.5f*grabWeight,transform.right)*
+            Quaternion.AngleAxis((huntYaw*.24f+twist)*huntWeight,transform.up)*chest.rotation;
+        headMount.rotation=Quaternion.AngleAxis(huntYaw*huntWeight,transform.up)*
+            Quaternion.AngleAxis(huntPitch*huntWeight,transform.right)*face;
+        if(!canGrab||grabWeight<.01f)return;
+        reachingUpper=left?leftUpper:rightUpper;reachingFore=left?leftFore:rightFore;
+        Transform hand=left?leftHand:SwordHand;
+        upperBeforeHunt=reachingUpper.localRotation;foreBeforeHunt=reachingFore.localRotation;
+        Vector3 shoulder=reachingUpper.position;
+        float length=Vector3.Distance(shoulder,reachingFore.position)+Vector3.Distance(reachingFore.position,hand.position);
+        var direction=(target-shoulder).normalized;
+        var reach=shoulder+direction*(length*.96f);
+        // Keep the captured elbow drive until the final step; casting a hand
+        // at long range used to flatten every backswing into the same pose.
+        var elbow=reachingFore.position+transform.right*(left?-.065f:.065f);
+        PoseMath.Arm(reachingUpper,reachingFore,hand,reach,elbow,huntWeight*grabWeight);
+        int side=left?0:1;
+        if(openShape[side]>=0&&hookShape[side]>=0)
+        {
+            reachingSide=side;
+            fingersBeforeReach=new Vector2(Body.GetBlendShapeWeight(openShape[side]),Body.GetBlendShapeWeight(hookShape[side]));
+            float opening=huntWeight*grabWeight;
+            Body.SetBlendShapeWeight(openShape[side],Mathf.Lerp(fingersBeforeReach.x,100,opening));
+            Body.SetBlendShapeWeight(hookShape[side],fingersBeforeReach.y*(1-opening));
+        }
     }
 
     void PoseCrowdPressure()

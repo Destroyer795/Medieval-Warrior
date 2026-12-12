@@ -9,6 +9,7 @@ public enum Weapon { Sword, Bow }
 // a three-hit sword combo, shield block + bash, and a bow that is stowed on the back.
 public class PlayerControlSpeed : MonoBehaviour
 {
+    public const float VillageWalkSpeed = 3.4f;
     [Header("Movement Settings")]
     public float walkSpeed = 5.0f;
     public float runSpeed = 10.0f;

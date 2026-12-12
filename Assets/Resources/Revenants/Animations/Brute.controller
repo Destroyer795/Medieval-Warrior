@@ -393,7 +393,7 @@ BlendTree:
     m_Mirror: 0
   - serializedVersion: 2
     m_Motion: {fileID: 7400000, guid: 01b913e92f9f44544a251dde35be7477, type: 2}
-    m_Threshold: 1.1875862
+    m_Threshold: 1.0725517
     m_Position: {x: 0, y: 0}
     m_TimeScale: 1
     m_CycleOffset: 0
@@ -401,7 +401,7 @@ BlendTree:
     m_Mirror: 0
   - serializedVersion: 2
     m_Motion: {fileID: 7400000, guid: f7087014f09823547b2b23b8bd65646b, type: 2}
-    m_Threshold: 4.4
+    m_Threshold: 1.6758621
     m_Position: {x: 0, y: 0}
     m_TimeScale: 1
     m_CycleOffset: 0

@@ -1,7 +1,7 @@
 {
-    "serializedBytes": 346624659,
-    "originalKeys": 1111437,
-    "reducedKeys": 440038,
+    "serializedBytes": 398665505,
+    "originalKeys": 1307121,
+    "reducedKeys": 515784,
     "clips": [
         {
             "clip": "Revenant_DeathBack",
@@ -19,465 +19,465 @@
         },
         {
             "clip": "Walker_Cut",
-            "originalKeys": 14030,
-            "reducedKeys": 7245,
-            "maximumPositionError": 0.0005165893817320466,
-            "maximumAngleError": 0.0710715502500534
+            "originalKeys": 14290,
+            "reducedKeys": 7403,
+            "maximumPositionError": 0.0005639547016471624,
+            "maximumAngleError": 0.07254167646169663
         },
         {
             "clip": "Walker_Thrust",
-            "originalKeys": 14030,
-            "reducedKeys": 7269,
+            "originalKeys": 14290,
+            "reducedKeys": 7382,
             "maximumPositionError": 0.0004976359196007252,
-            "maximumAngleError": 0.07249683886766434
+            "maximumAngleError": 0.07165969908237457
         },
         {
             "clip": "Walker_Grab",
-            "originalKeys": 14030,
-            "reducedKeys": 7193,
-            "maximumPositionError": 0.0005461469991132617,
-            "maximumAngleError": 0.07204494625329972
+            "originalKeys": 14290,
+            "reducedKeys": 7337,
+            "maximumPositionError": 0.0005860638921149075,
+            "maximumAngleError": 0.0697735920548439
         },
         {
             "clip": "Walker_RisingRake",
-            "originalKeys": 14030,
-            "reducedKeys": 7175,
-            "maximumPositionError": 0.0006368830217979848,
-            "maximumAngleError": 0.06822923570871353
+            "originalKeys": 14290,
+            "reducedKeys": 7245,
+            "maximumPositionError": 0.0006104453350417316,
+            "maximumAngleError": 0.08607928454875946
         },
         {
             "clip": "Walker_LeftHook",
-            "originalKeys": 14030,
-            "reducedKeys": 7278,
+            "originalKeys": 14290,
+            "reducedKeys": 7388,
             "maximumPositionError": 0.0004684574087150395,
-            "maximumAngleError": 0.06658226251602173
+            "maximumAngleError": 0.07167442888021469
         },
         {
             "clip": "Walker_Guard",
-            "originalKeys": 32729,
-            "reducedKeys": 3029,
-            "maximumPositionError": 0.0009751418838277459,
-            "maximumAngleError": 0.1628769487142563
+            "originalKeys": 33683,
+            "reducedKeys": 3035,
+            "maximumPositionError": 0.000943921972066164,
+            "maximumAngleError": 0.15120407938957215
         },
         {
             "clip": "Walker_Walk",
-            "originalKeys": 22666,
-            "reducedKeys": 4651,
-            "maximumPositionError": 0.0005126765463501215,
-            "maximumAngleError": 0.06845279783010483
+            "originalKeys": 45224,
+            "reducedKeys": 10101,
+            "maximumPositionError": 0.000596203317400068,
+            "maximumAngleError": 0.08999709039926529
         },
         {
             "clip": "Walker_CompactRun",
-            "originalKeys": 8006,
-            "reducedKeys": 4693,
-            "maximumPositionError": 0.0008914817008189857,
-            "maximumAngleError": 0.13799859583377839
+            "originalKeys": 8068,
+            "reducedKeys": 6897,
+            "maximumPositionError": 0.0005039856769144535,
+            "maximumAngleError": 0.04904678836464882
         },
         {
             "clip": "Walker_Run",
-            "originalKeys": 8006,
-            "reducedKeys": 5639,
-            "maximumPositionError": 0.00039373489562422037,
-            "maximumAngleError": 0.07433194667100907
+            "originalKeys": 8068,
+            "reducedKeys": 6929,
+            "maximumPositionError": 0.0005225179484114051,
+            "maximumAngleError": 0.04967674985527992
         },
         {
             "clip": "Runner_Cut",
-            "originalKeys": 10154,
-            "reducedKeys": 8853,
-            "maximumPositionError": 0.000031920193578116596,
-            "maximumAngleError": 0.0214125607162714
+            "originalKeys": 10338,
+            "reducedKeys": 10338,
+            "maximumPositionError": 0.0,
+            "maximumAngleError": 0.0
         },
         {
             "clip": "Runner_Thrust",
-            "originalKeys": 10154,
-            "reducedKeys": 7267,
-            "maximumPositionError": 0.0003382822033017874,
-            "maximumAngleError": 0.0927458107471466
+            "originalKeys": 10338,
+            "reducedKeys": 7298,
+            "maximumPositionError": 0.00025148678105324507,
+            "maximumAngleError": 0.04445865750312805
         },
         {
             "clip": "Runner_Grab",
-            "originalKeys": 10154,
-            "reducedKeys": 7241,
-            "maximumPositionError": 0.00025147030828520656,
-            "maximumAngleError": 0.044463153928518298
+            "originalKeys": 10338,
+            "reducedKeys": 8931,
+            "maximumPositionError": 0.0009832581272348762,
+            "maximumAngleError": 0.13417619466781617
         },
         {
             "clip": "Runner_RisingRake",
-            "originalKeys": 10154,
-            "reducedKeys": 7242,
+            "originalKeys": 10338,
+            "reducedKeys": 7302,
             "maximumPositionError": 0.0002514999941922724,
             "maximumAngleError": 0.0517190657556057
         },
         {
             "clip": "Runner_LeftHook",
-            "originalKeys": 10154,
-            "reducedKeys": 7252,
-            "maximumPositionError": 0.00030323141254484653,
-            "maximumAngleError": 0.08155994862318039
+            "originalKeys": 10338,
+            "reducedKeys": 6311,
+            "maximumPositionError": 0.0006958502344787121,
+            "maximumAngleError": 0.10043597221374512
         },
         {
             "clip": "Runner_Guard",
-            "originalKeys": 32729,
-            "reducedKeys": 3023,
-            "maximumPositionError": 0.0008697163430042565,
-            "maximumAngleError": 0.17094552516937257
+            "originalKeys": 33683,
+            "reducedKeys": 3020,
+            "maximumPositionError": 0.0008378899656236172,
+            "maximumAngleError": 0.16777750849723817
         },
         {
             "clip": "Runner_Walk",
-            "originalKeys": 22666,
-            "reducedKeys": 4722,
-            "maximumPositionError": 0.0005422449903562665,
-            "maximumAngleError": 0.06458019465208054
+            "originalKeys": 45224,
+            "reducedKeys": 10194,
+            "maximumPositionError": 0.0006201331852935255,
+            "maximumAngleError": 0.0904294103384018
         },
         {
             "clip": "Runner_CompactRun",
-            "originalKeys": 7202,
-            "reducedKeys": 5345,
-            "maximumPositionError": 0.0003803250438068062,
-            "maximumAngleError": 0.056838445365428928
-        },
-        {
-            "clip": "Runner_Run",
-            "originalKeys": 7202,
-            "reducedKeys": 5320,
-            "maximumPositionError": 0.0004486700054258108,
-            "maximumAngleError": 0.05402117595076561
-        },
-        {
-            "clip": "Brute_Cut",
-            "originalKeys": 17906,
-            "reducedKeys": 7768,
-            "maximumPositionError": 0.0006345518049784005,
-            "maximumAngleError": 0.08600908517837525
-        },
-        {
-            "clip": "Brute_Thrust",
-            "originalKeys": 17906,
-            "reducedKeys": 9443,
-            "maximumPositionError": 0.00031502850470133126,
-            "maximumAngleError": 0.0589761808514595
-        },
-        {
-            "clip": "Brute_Grab",
-            "originalKeys": 17906,
-            "reducedKeys": 7759,
-            "maximumPositionError": 0.0006456478149630129,
-            "maximumAngleError": 0.07398476451635361
-        },
-        {
-            "clip": "Brute_RisingRake",
-            "originalKeys": 17906,
-            "reducedKeys": 7678,
-            "maximumPositionError": 0.0007540850783698261,
-            "maximumAngleError": 0.0937836542725563
-        },
-        {
-            "clip": "Brute_LeftHook",
-            "originalKeys": 17906,
-            "reducedKeys": 11059,
-            "maximumPositionError": 0.00015082789468578994,
-            "maximumAngleError": 0.10307509452104569
-        },
-        {
-            "clip": "Brute_Guard",
-            "originalKeys": 32729,
-            "reducedKeys": 4174,
-            "maximumPositionError": 0.00035547633888199925,
-            "maximumAngleError": 0.06465644389390946
-        },
-        {
-            "clip": "Brute_Walk",
-            "originalKeys": 22309,
-            "reducedKeys": 3653,
-            "maximumPositionError": 0.0009568130481056869,
-            "maximumAngleError": 0.17539352178573609
-        },
-        {
-            "clip": "Brute_CompactRun",
-            "originalKeys": 9011,
-            "reducedKeys": 5825,
-            "maximumPositionError": 0.0004904306260868907,
-            "maximumAngleError": 0.08290266990661621
-        },
-        {
-            "clip": "Brute_Run",
-            "originalKeys": 9011,
-            "reducedKeys": 8685,
-            "maximumPositionError": 0.0002388005523243919,
-            "maximumAngleError": 0.0720500648021698
-        },
-        {
-            "clip": "Spitter_Cut",
-            "originalKeys": 14846,
-            "reducedKeys": 7420,
-            "maximumPositionError": 0.0005372250452637672,
-            "maximumAngleError": 0.08696763217449188
-        },
-        {
-            "clip": "Spitter_Thrust",
-            "originalKeys": 14846,
-            "reducedKeys": 7319,
-            "maximumPositionError": 0.0007198713719844818,
-            "maximumAngleError": 0.0839061439037323
-        },
-        {
-            "clip": "Spitter_SideSpit",
-            "originalKeys": 14846,
-            "reducedKeys": 7421,
-            "maximumPositionError": 0.000764108553994447,
-            "maximumAngleError": 0.09023579210042954
-        },
-        {
-            "clip": "Spitter_Guard",
-            "originalKeys": 32729,
-            "reducedKeys": 3028,
-            "maximumPositionError": 0.0008373272139579058,
-            "maximumAngleError": 0.1604422777891159
-        },
-        {
-            "clip": "Spitter_Walk",
-            "originalKeys": 22309,
-            "reducedKeys": 3661,
-            "maximumPositionError": 0.0009495411650277674,
-            "maximumAngleError": 0.15673828125
-        },
-        {
-            "clip": "Spitter_CompactRun",
-            "originalKeys": 8006,
-            "reducedKeys": 4647,
-            "maximumPositionError": 0.0009362652781419456,
-            "maximumAngleError": 0.16340182721614839
-        },
-        {
-            "clip": "Spitter_Run",
-            "originalKeys": 8006,
-            "reducedKeys": 5634,
-            "maximumPositionError": 0.0004329468065407127,
-            "maximumAngleError": 0.06937316060066223
-        },
-        {
-            "clip": "Bloater_Cut",
-            "originalKeys": 20966,
-            "reducedKeys": 7955,
-            "maximumPositionError": 0.0009020193829201162,
-            "maximumAngleError": 0.11090562492609024
-        },
-        {
-            "clip": "Bloater_Thrust",
-            "originalKeys": 20966,
-            "reducedKeys": 9866,
-            "maximumPositionError": 0.0006064368644729257,
-            "maximumAngleError": 0.07474056631326676
-        },
-        {
-            "clip": "Bloater_Grab",
-            "originalKeys": 20966,
-            "reducedKeys": 7985,
-            "maximumPositionError": 0.0007650764309801161,
-            "maximumAngleError": 0.09251642227172852
-        },
-        {
-            "clip": "Bloater_RisingRake",
-            "originalKeys": 20966,
-            "reducedKeys": 8036,
-            "maximumPositionError": 0.0007979749352671206,
-            "maximumAngleError": 0.10225094854831696
-        },
-        {
-            "clip": "Bloater_Guard",
-            "originalKeys": 32729,
-            "reducedKeys": 4189,
-            "maximumPositionError": 0.00039014851790852845,
-            "maximumAngleError": 0.06731439381837845
-        },
-        {
-            "clip": "Bloater_Walk",
-            "originalKeys": 22309,
-            "reducedKeys": 3651,
-            "maximumPositionError": 0.0009753598133102059,
-            "maximumAngleError": 0.1748833954334259
-        },
-        {
-            "clip": "Bloater_CompactRun",
-            "originalKeys": 9011,
-            "reducedKeys": 5871,
-            "maximumPositionError": 0.000496751454193145,
-            "maximumAngleError": 0.08787072449922562
-        },
-        {
-            "clip": "Bloater_Run",
-            "originalKeys": 9011,
-            "reducedKeys": 8683,
-            "maximumPositionError": 0.00023892389435786754,
-            "maximumAngleError": 0.07205943018198013
-        },
-        {
-            "clip": "Warlord_Cut",
-            "originalKeys": 17090,
-            "reducedKeys": 7815,
-            "maximumPositionError": 0.00047659879783168435,
-            "maximumAngleError": 0.07950184494256973
-        },
-        {
-            "clip": "Warlord_Thrust",
-            "originalKeys": 17090,
-            "reducedKeys": 7805,
-            "maximumPositionError": 0.00065363704925403,
-            "maximumAngleError": 0.08326662331819534
-        },
-        {
-            "clip": "Warlord_RisingCut",
-            "originalKeys": 17090,
-            "reducedKeys": 7928,
-            "maximumPositionError": 0.0006122465129010379,
-            "maximumAngleError": 0.0789816752076149
-        },
-        {
-            "clip": "Warlord_Overhead",
-            "originalKeys": 17090,
-            "reducedKeys": 7817,
-            "maximumPositionError": 0.0005587942432612181,
-            "maximumAngleError": 0.07841750979423523
-        },
-        {
-            "clip": "Warlord_Guard",
-            "originalKeys": 32729,
-            "reducedKeys": 4184,
-            "maximumPositionError": 0.0003689822624437511,
-            "maximumAngleError": 0.06518306583166123
-        },
-        {
-            "clip": "Warlord_Walk",
-            "originalKeys": 22666,
-            "reducedKeys": 4676,
-            "maximumPositionError": 0.0005880994140170515,
-            "maximumAngleError": 0.07547952234745026
-        },
-        {
-            "clip": "Warlord_CompactRun",
-            "originalKeys": 9011,
-            "reducedKeys": 5869,
-            "maximumPositionError": 0.0004968638531863689,
-            "maximumAngleError": 0.09005005657672882
-        },
-        {
-            "clip": "Warlord_Run",
-            "originalKeys": 9011,
-            "reducedKeys": 9011,
+            "originalKeys": 7438,
+            "reducedKeys": 7438,
             "maximumPositionError": 0.0,
             "maximumAngleError": 0.0
         },
         {
+            "clip": "Runner_Run",
+            "originalKeys": 7438,
+            "reducedKeys": 7438,
+            "maximumPositionError": 0.0,
+            "maximumAngleError": 0.0
+        },
+        {
+            "clip": "Brute_Cut",
+            "originalKeys": 18242,
+            "reducedKeys": 12542,
+            "maximumPositionError": 0.0004655318916775286,
+            "maximumAngleError": 0.054426971822977069
+        },
+        {
+            "clip": "Brute_Thrust",
+            "originalKeys": 18242,
+            "reducedKeys": 9562,
+            "maximumPositionError": 0.0003131169069092721,
+            "maximumAngleError": 0.0674162432551384
+        },
+        {
+            "clip": "Brute_Grab",
+            "originalKeys": 18242,
+            "reducedKeys": 9668,
+            "maximumPositionError": 0.00048809387953951955,
+            "maximumAngleError": 0.07037695497274399
+        },
+        {
+            "clip": "Brute_RisingRake",
+            "originalKeys": 18242,
+            "reducedKeys": 7745,
+            "maximumPositionError": 0.0007612383342348039,
+            "maximumAngleError": 0.08974689990282059
+        },
+        {
+            "clip": "Brute_LeftHook",
+            "originalKeys": 18242,
+            "reducedKeys": 11219,
+            "maximumPositionError": 0.0001673471269896254,
+            "maximumAngleError": 0.1025974377989769
+        },
+        {
+            "clip": "Brute_Guard",
+            "originalKeys": 33683,
+            "reducedKeys": 4182,
+            "maximumPositionError": 0.0005013439804315567,
+            "maximumAngleError": 0.07295641303062439
+        },
+        {
+            "clip": "Brute_Walk",
+            "originalKeys": 44029,
+            "reducedKeys": 7806,
+            "maximumPositionError": 0.0008970258641056716,
+            "maximumAngleError": 0.16198985278606416
+        },
+        {
+            "clip": "Brute_CompactRun",
+            "originalKeys": 9148,
+            "reducedKeys": 7505,
+            "maximumPositionError": 0.0004938745987601578,
+            "maximumAngleError": 0.05176959186792374
+        },
+        {
+            "clip": "Brute_Run",
+            "originalKeys": 9148,
+            "reducedKeys": 7544,
+            "maximumPositionError": 0.0005168374045751989,
+            "maximumAngleError": 0.05176975205540657
+        },
+        {
+            "clip": "Spitter_Cut",
+            "originalKeys": 15122,
+            "reducedKeys": 7580,
+            "maximumPositionError": 0.0008101738640107214,
+            "maximumAngleError": 0.12921550869941712
+        },
+        {
+            "clip": "Spitter_Thrust",
+            "originalKeys": 15122,
+            "reducedKeys": 7345,
+            "maximumPositionError": 0.000585404981393367,
+            "maximumAngleError": 0.0751008540391922
+        },
+        {
+            "clip": "Spitter_SideSpit",
+            "originalKeys": 15122,
+            "reducedKeys": 7587,
+            "maximumPositionError": 0.0007794094854034483,
+            "maximumAngleError": 0.09273046255111695
+        },
+        {
+            "clip": "Spitter_Guard",
+            "originalKeys": 33683,
+            "reducedKeys": 4209,
+            "maximumPositionError": 0.000498790992423892,
+            "maximumAngleError": 0.07660158723592758
+        },
+        {
+            "clip": "Spitter_Walk",
+            "originalKeys": 44029,
+            "reducedKeys": 7772,
+            "maximumPositionError": 0.0009018928394652903,
+            "maximumAngleError": 0.17532788217067719
+        },
+        {
+            "clip": "Spitter_CompactRun",
+            "originalKeys": 8068,
+            "reducedKeys": 6885,
+            "maximumPositionError": 0.0004048568953294307,
+            "maximumAngleError": 0.05084102973341942
+        },
+        {
+            "clip": "Spitter_Run",
+            "originalKeys": 8068,
+            "reducedKeys": 6897,
+            "maximumPositionError": 0.0004264714661985636,
+            "maximumAngleError": 0.05084102973341942
+        },
+        {
+            "clip": "Bloater_Cut",
+            "originalKeys": 21362,
+            "reducedKeys": 8104,
+            "maximumPositionError": 0.0006633726297877729,
+            "maximumAngleError": 0.0902683362364769
+        },
+        {
+            "clip": "Bloater_Thrust",
+            "originalKeys": 21362,
+            "reducedKeys": 13672,
+            "maximumPositionError": 0.0006069955416023731,
+            "maximumAngleError": 0.05563562363386154
+        },
+        {
+            "clip": "Bloater_Grab",
+            "originalKeys": 21362,
+            "reducedKeys": 8064,
+            "maximumPositionError": 0.0008934820652939379,
+            "maximumAngleError": 0.10340108722448349
+        },
+        {
+            "clip": "Bloater_RisingRake",
+            "originalKeys": 21362,
+            "reducedKeys": 10087,
+            "maximumPositionError": 0.0005504345754161477,
+            "maximumAngleError": 0.08137163519859314
+        },
+        {
+            "clip": "Bloater_Guard",
+            "originalKeys": 33683,
+            "reducedKeys": 4199,
+            "maximumPositionError": 0.00042623805347830057,
+            "maximumAngleError": 0.07431510835886002
+        },
+        {
+            "clip": "Bloater_Walk",
+            "originalKeys": 44029,
+            "reducedKeys": 7806,
+            "maximumPositionError": 0.0008970258641056716,
+            "maximumAngleError": 0.16198985278606416
+        },
+        {
+            "clip": "Bloater_CompactRun",
+            "originalKeys": 9148,
+            "reducedKeys": 7504,
+            "maximumPositionError": 0.0004915965837426484,
+            "maximumAngleError": 0.059146374464035037
+        },
+        {
+            "clip": "Bloater_Run",
+            "originalKeys": 9148,
+            "reducedKeys": 7538,
+            "maximumPositionError": 0.0005256108706817031,
+            "maximumAngleError": 0.06196807324886322
+        },
+        {
+            "clip": "Warlord_Cut",
+            "originalKeys": 17410,
+            "reducedKeys": 7990,
+            "maximumPositionError": 0.0004598658997565508,
+            "maximumAngleError": 0.0885217934846878
+        },
+        {
+            "clip": "Warlord_Thrust",
+            "originalKeys": 17410,
+            "reducedKeys": 7936,
+            "maximumPositionError": 0.0006292536854743958,
+            "maximumAngleError": 0.09107819199562073
+        },
+        {
+            "clip": "Warlord_RisingCut",
+            "originalKeys": 17410,
+            "reducedKeys": 8058,
+            "maximumPositionError": 0.0005914403009228408,
+            "maximumAngleError": 0.09805487096309662
+        },
+        {
+            "clip": "Warlord_Overhead",
+            "originalKeys": 17410,
+            "reducedKeys": 7974,
+            "maximumPositionError": 0.0004988521686755121,
+            "maximumAngleError": 0.08231517672538758
+        },
+        {
+            "clip": "Warlord_Guard",
+            "originalKeys": 33683,
+            "reducedKeys": 4186,
+            "maximumPositionError": 0.00047979396185837686,
+            "maximumAngleError": 0.08557838946580887
+        },
+        {
+            "clip": "Warlord_Walk",
+            "originalKeys": 45224,
+            "reducedKeys": 9637,
+            "maximumPositionError": 0.0006415040115825832,
+            "maximumAngleError": 0.08534671366214752
+        },
+        {
+            "clip": "Warlord_CompactRun",
+            "originalKeys": 8958,
+            "reducedKeys": 7419,
+            "maximumPositionError": 0.0005128566408529878,
+            "maximumAngleError": 0.05532524362206459
+        },
+        {
+            "clip": "Warlord_Run",
+            "originalKeys": 8958,
+            "reducedKeys": 7451,
+            "maximumPositionError": 0.0005267841625027359,
+            "maximumAngleError": 0.05532524362206459
+        },
+        {
             "clip": "Swordsman_Cut",
-            "originalKeys": 13214,
-            "reducedKeys": 7177,
+            "originalKeys": 13458,
+            "reducedKeys": 7321,
             "maximumPositionError": 0.00046421890147030354,
-            "maximumAngleError": 0.06315939873456955
+            "maximumAngleError": 0.07487327605485916
         },
         {
             "clip": "Swordsman_Thrust",
-            "originalKeys": 13214,
-            "reducedKeys": 7181,
-            "maximumPositionError": 0.0005154709215275943,
-            "maximumAngleError": 0.07873398065567017
+            "originalKeys": 13458,
+            "reducedKeys": 7303,
+            "maximumPositionError": 0.0005228985100984573,
+            "maximumAngleError": 0.07506430149078369
         },
         {
             "clip": "Swordsman_RisingCut",
-            "originalKeys": 13214,
-            "reducedKeys": 7263,
+            "originalKeys": 13458,
+            "reducedKeys": 7396,
             "maximumPositionError": 0.0004771032836288214,
-            "maximumAngleError": 0.06596434116363526
+            "maximumAngleError": 0.0724542960524559
         },
         {
             "clip": "Swordsman_Overhead",
-            "originalKeys": 13214,
-            "reducedKeys": 7199,
-            "maximumPositionError": 0.0005163528257980943,
-            "maximumAngleError": 0.07301366329193115
+            "originalKeys": 13458,
+            "reducedKeys": 7323,
+            "maximumPositionError": 0.0004532252496574074,
+            "maximumAngleError": 0.0790826827287674
         },
         {
             "clip": "Swordsman_Guard",
-            "originalKeys": 32729,
-            "reducedKeys": 4184,
-            "maximumPositionError": 0.0003689822624437511,
-            "maximumAngleError": 0.06518306583166123
+            "originalKeys": 33683,
+            "reducedKeys": 4186,
+            "maximumPositionError": 0.00047979396185837686,
+            "maximumAngleError": 0.08557838946580887
         },
         {
             "clip": "Swordsman_Walk",
-            "originalKeys": 22666,
-            "reducedKeys": 4675,
-            "maximumPositionError": 0.0005702097550965846,
-            "maximumAngleError": 0.07229432463645935
+            "originalKeys": 45224,
+            "reducedKeys": 9637,
+            "maximumPositionError": 0.0006415040115825832,
+            "maximumAngleError": 0.08534671366214752
         },
         {
             "clip": "Swordsman_CompactRun",
-            "originalKeys": 8006,
-            "reducedKeys": 4749,
-            "maximumPositionError": 0.0009291745955124497,
-            "maximumAngleError": 0.15605098009109498
+            "originalKeys": 7902,
+            "reducedKeys": 6786,
+            "maximumPositionError": 0.0004213129577692598,
+            "maximumAngleError": 0.048774510622024539
         },
         {
             "clip": "Swordsman_Run",
-            "originalKeys": 8006,
-            "reducedKeys": 5675,
-            "maximumPositionError": 0.0003691053425427526,
-            "maximumAngleError": 0.07754100114107132
+            "originalKeys": 7902,
+            "reducedKeys": 6809,
+            "maximumPositionError": 0.0004429454857017845,
+            "maximumAngleError": 0.049680788069963458
         },
         {
             "clip": "Bulwark_Cut",
-            "originalKeys": 15050,
-            "reducedKeys": 7608,
-            "maximumPositionError": 0.0006271894671954215,
-            "maximumAngleError": 0.07914365082979202
+            "originalKeys": 15330,
+            "reducedKeys": 7762,
+            "maximumPositionError": 0.000909400696400553,
+            "maximumAngleError": 0.12045013159513474
         },
         {
             "clip": "Bulwark_Thrust",
-            "originalKeys": 15050,
-            "reducedKeys": 9033,
-            "maximumPositionError": 0.0002037007943727076,
-            "maximumAngleError": 0.06891245394945145
+            "originalKeys": 15330,
+            "reducedKeys": 9177,
+            "maximumPositionError": 0.00025210672174580395,
+            "maximumAngleError": 0.07005809992551804
         },
         {
             "clip": "Bulwark_RisingCut",
-            "originalKeys": 15050,
-            "reducedKeys": 7693,
-            "maximumPositionError": 0.0005559591227211058,
-            "maximumAngleError": 0.09744827449321747
+            "originalKeys": 15330,
+            "reducedKeys": 9257,
+            "maximumPositionError": 0.0005587340565398335,
+            "maximumAngleError": 0.06570751219987869
         },
         {
             "clip": "Bulwark_Overhead",
-            "originalKeys": 15050,
-            "reducedKeys": 7615,
-            "maximumPositionError": 0.0006158764590509236,
-            "maximumAngleError": 0.07908464223146439
+            "originalKeys": 15330,
+            "reducedKeys": 9238,
+            "maximumPositionError": 0.0003650563594419509,
+            "maximumAngleError": 0.06917581707239151
         },
         {
             "clip": "Bulwark_Guard",
-            "originalKeys": 32729,
-            "reducedKeys": 4144,
-            "maximumPositionError": 0.0003689822624437511,
-            "maximumAngleError": 0.076298788189888
+            "originalKeys": 33683,
+            "reducedKeys": 4140,
+            "maximumPositionError": 0.00047702694428153336,
+            "maximumAngleError": 0.08557838946580887
         },
         {
             "clip": "Bulwark_Walk",
-            "originalKeys": 22666,
-            "reducedKeys": 4560,
-            "maximumPositionError": 0.0005702097550965846,
-            "maximumAngleError": 0.0799323245882988
+            "originalKeys": 45224,
+            "reducedKeys": 6490,
+            "maximumPositionError": 0.0009050197550095618,
+            "maximumAngleError": 0.1818573772907257
         },
         {
             "clip": "Bulwark_CompactRun",
-            "originalKeys": 8006,
-            "reducedKeys": 4600,
-            "maximumPositionError": 0.0009005525498650968,
-            "maximumAngleError": 0.15766505897045136
+            "originalKeys": 7736,
+            "reducedKeys": 6594,
+            "maximumPositionError": 0.0004563356633298099,
+            "maximumAngleError": 0.04995719715952873
         },
         {
             "clip": "Bulwark_Run",
-            "originalKeys": 8006,
-            "reducedKeys": 5637,
-            "maximumPositionError": 0.0003580033080652356,
-            "maximumAngleError": 0.0839453861117363
+            "originalKeys": 7736,
+            "reducedKeys": 6612,
+            "maximumPositionError": 0.0004563356633298099,
+            "maximumAngleError": 0.04995719715952873
         }
     ]
 }

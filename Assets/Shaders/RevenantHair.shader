@@ -18,8 +18,8 @@ Shader "Medieval Warrior/Revenant Hair"
         float4 Strand(float2 uv,float tile,float coverage)
         {
             float id=floor(tile+.1);float2 local=id<8.5?uv:uv*3;
-            float2 atlas=(float2(fmod(id,4),floor(id/4))+(id<8.5?saturate(local):frac(local))*.974+.013)/4;
-            float4 color=tex2Dgrad(_MainTex,atlas,ddx(local)*.2435,ddy(local)*.2435);
+            float2 atlas=(float2(fmod(id,4),floor(id/4))+(id<8.5?saturate(local):frac(local))*.96875+.015625)/4;
+            float4 color=tex2Dgrad(_MainTex,atlas,ddx(local)*.2421875,ddy(local)*.2421875);
             color.a*=coverage;return color;
         }
         ENDCG

@@ -5,7 +5,7 @@ Shader "Medieval Warrior/Revenant PBR"
         _Color("Tint",Color)=(1,1,1,1)
         _MainTex("Decay / linen / metal atlas",2D)="white"{}
         _NormalAtlas("Tangent normal atlas",2D)="bump"{}
-        _SurfaceAtlas("Metallic / smoothness atlas",2D)="black"{}
+        _SurfaceAtlas("Metal coverage (R), cavity (G), smoothness (A)",2D)="white"{}
         _EmissionColor("Impact feedback",Color)=(0,0,0,0)
         _BloodMoon("Blood Moon eyes",Range(0,1))=0
         _SkinTex("Anatomical UV skin",2D)="white"{}
@@ -30,7 +30,7 @@ Shader "Medieval Warrior/Revenant PBR"
         Tags { "RenderType"="Opaque" }
         LOD 250
         CGPROGRAM
-        #pragma surface surf Lambert fullforwardshadows vertex:vert addshadow
+        #pragma surface surf StandardSpecular fullforwardshadows vertex:vert addshadow
         #pragma target 3.0
         sampler2D _MainTex,_NormalAtlas,_SurfaceAtlas,_SkinTex,_SkinNormal;
         fixed4 _Color,_EmissionColor,_SkinTint,_ClothTint,_TrouserTint,_FacingTint,_MetalTint,_HairTint;
@@ -56,7 +56,7 @@ Shader "Medieval Warrior/Revenant PBR"
             o.tile=v.texcoord1.x;
             o.color=v.color;
         }
-        void surf(Input IN,inout SurfaceOutput o)
+        void surf(Input IN,inout SurfaceOutputStandardSpecular o)
         {
             float id=floor(IN.tile+.1);
             // Optional cloth panels share the facing swatch and the body draw.
@@ -69,17 +69,28 @@ Shader "Medieval Warrior/Revenant PBR"
             }
             float2 cell=float2(fmod(id,4),floor(id/4));
             float2 local=IN.uv_MainTex*3;
-            float2 uv=(cell+frac(local)*.974+.013)/4;
-            float2 dx=ddx(local)*.2435,dy=ddy(local)*.2435;
-            fixed4 albedo=tex2Dgrad(_MainTex,uv,dx,dy);
-            float3 n=tex2Dgrad(_NormalAtlas,uv,dx,dy).rgb*2-1;
-            o.Albedo=albedo.rgb*IN.color.rgb*_Color.rgb;
-            o.Normal=normalize(float3(n.xy*.65,n.z));
+            // Eight wrapped texels surround the 496-texel swatch. Derive LOD
+            // from the continuous coordinates before wrapping across a seam.
+            float2 uv=(cell+frac(local)*.96875+.015625)*.25;
+            float2 dx=ddx(local)*.2421875,dy=ddy(local)*.2421875;
             if(id<.5)
             {
                 o.Albedo=tex2D(_SkinTex,IN.uv_MainTex).rgb*IN.color.rgb*_Color.rgb*_SkinTint.rgb;
-                float3 pores=tex2D(_SkinNormal,IN.uv_MainTex).rgb*2-1;
-                o.Normal=normalize(float3(pores.xy*.45,pores.z));
+                float3 pores=UnpackNormal(tex2D(_SkinNormal,IN.uv_MainTex));
+                o.Normal=normalize(float3(pores.xy*.8,pores.z));
+                o.Specular=.014;
+                o.Smoothness=.095;
+                o.Occlusion=1;
+            }
+            else
+            {
+                o.Albedo=tex2Dgrad(_MainTex,uv,dx,dy).rgb*IN.color.rgb*_Color.rgb;
+                float3 n=UnpackNormal(tex2Dgrad(_NormalAtlas,uv,dx,dy));
+                o.Normal=normalize(float3(n.xy*.85,n.z));
+                half4 surface=tex2Dgrad(_SurfaceAtlas,uv,dx,dy);
+                o.Specular=lerp(half3(.014,.014,.014),half3(.25,.24,.22),surface.r);
+                o.Smoothness=surface.a;
+                o.Occlusion=surface.g;
             }
             if(id>.5&&id<1.5)o.Albedo*=_ClothTint.rgb;
             if(id>11.5&&id<12.5)o.Albedo*=_TrouserTint.rgb;

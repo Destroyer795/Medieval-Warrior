@@ -12,7 +12,7 @@ from mathutils import Vector, Matrix
 
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/'Tools/ArtPipeline'))
-from revenant_textiles import mail, swatch
+from revenant_textiles import material_maps
 SOURCE=ROOT/'ArtSource/Revenants'
 OUT=ROOT/'Tools/ArtPipeline/Revenants'
 TEXTURES=ROOT/'Assets/Resources/Revenants/Textures'
@@ -34,78 +34,6 @@ def near(p,a,b):
     d=b-a;t=max(0,min(1,(p-a).dot(d)/max(d.length_squared,1e-8)))
     return (p-a-d*t).length,t
 def vec(v):return dict(zip('xyz',(round(float(c),6) for c in v)))
-bpy.ops.object.select_all(action='SELECT');bpy.ops.object.delete(use_global=False)
-
-# Shared atlas: one skinned body draw (including eyes/armor), plus rigid variants.
-# UV0 is a tile number + local UV; the shader filters tile coordinates explicitly.
-palette=[('Necrotic skin',(.47,.50,.41),0,.88),('Burial linen',(.67,.64,.57),0,.98),
- ('Oxidised iron',(.33,.345,.35),.70,.84),('Old oxblood leather',(.25,.14,.09),0,.94),
- ('Exposed bone',(.68,.61,.43),0,.76),('Splintered oak',(.27,.18,.10),0,.85),
- ('Tarnished bronze',(.32,.25,.14),.30,.94),('Clouded eyes',(.38,.37,.31),0,.90),('Matted hair',(.16,.11,.075),0,.98),('Scalp stubble',(.12,.10,.075),0,.98),
- ('Clotted blood',(.12,.012,.009),0,.98),('Exposed muscle',(.34,.065,.048),0,.94),
- ('Trouser linen',(.59,.57,.51),0,.98),('Faded facing',(.72,.68,.57),0,.98),
- ('Riveted mail',(.43,.43,.40),.35,.96)]
-materials=[];rng=np.random.default_rng(518);tile=512;size=tile*4
-albedo=np.ones((size,size,4),dtype=np.float32)
-normal=np.ones_like(albedo);normal[:,:,:3]=(.5,.5,1)
-surface=np.ones_like(albedo);surface[:,:,:3]=0;surface[:,:,3]=.2
-for i,(name,col,metal,rough) in enumerate(palette):
-    y,x=np.mgrid[0:tile,0:tile]/tile
-    waves=np.sin(x*math.tau*7+np.sin(y*math.tau*5))+np.cos(y*math.tau*11+x*19)*.5
-    grains=rng.normal(0,1,(tile,tile))
-    height=waves*.015+grains*.004
-    tone=.90+waves*.035+grains*.015
-    if i==0:
-        veins=np.exp(-(np.sin(x*math.tau*13+np.sin(y*math.tau*7)*2.7)*26)**2)*np.exp(-(np.cos(y*math.tau*5+x*17)*4)**2)
-        creases=np.maximum(0,grains-1.4)
-        height+=veins*.009-creases*.012;tone-=veins*.12+creases*.07
-    elif i in (1,12,13):
-        tone,height=swatch(i,tile)
-    elif i==14:tone,height=mail(tile)
-    elif i in (2,6):
-        pits=np.maximum(0,grains-1.2);height=grains*.002-pits*.010;tone=.91+grains*.012-pits*.045
-        for k in range(30):
-            a,b=rng.uniform(0,1,2);s=np.exp(-((x-a+(y-b)*.3)/.0017)**2)*np.exp(-((y-b)/.08)**8)
-            height-=s*.12;tone-=s*.3
-    elif i==3:height+=np.sin(x*110+np.sin(y*63))*np.sin(y*117)*.016
-    elif i==5:
-        grain=np.sin(x*math.tau*38+np.sin(y*math.tau*3)*2);height+=grain*.06;tone+=grain*.08
-    elif i==8:
-        strand=np.sin(x*math.tau*93+np.sin(y*math.tau*5)*1.4);height+=strand*.05;tone+=strand*.19
-    dx=(np.roll(height,-1,1)-np.roll(height,1,1))*2
-    dy=(np.roll(height,-1,0)-np.roll(height,1,0))*2
-    n=np.stack((-dx,-dy,np.ones_like(dx)),-1);n/=np.linalg.norm(n,axis=-1,keepdims=True)
-    yy=(i//4)*tile;xx=(i%4)*tile
-    albedo[yy:yy+tile,xx:xx+tile,:3]=np.clip(tone[:,:,None]*np.array(col),0,1)
-    if i in (2,6):
-        field=rng.normal(0,1,(tile,tile));fy=np.fft.fftfreq(tile);fx=np.fft.fftfreq(tile)
-        blur=np.fft.ifft2(np.fft.fft2(field)*np.exp(-2*math.pi**2*32**2*(fy[:,None]**2+fx[None,:]**2))).real
-        field=(blur-blur.mean())/max(blur.std(),.00001);rust=np.clip((field-.4)*.10,0,.28)
-        albedo[yy:yy+tile,xx:xx+tile,:3]=albedo[yy:yy+tile,xx:xx+tile,:3]*(1-rust[:,:,None])+np.array((.18,.070,.025))*rust[:,:,None]
-    if i==8:
-        alpha=np.zeros_like(x)
-        for strand in range(12):
-            start=.045+strand/11*.91+rng.uniform(-.012,.012)
-            center=.5+(start-.5)*(1-y*.28)+.011*np.sin(y*math.tau*1.4+strand*.7)
-            root=np.clip(y/.10,0,1);tip=np.clip((1-y)/.18,0,1)
-            alpha=np.maximum(alpha,np.exp(-((x-center)/rng.uniform(.012,.021))**2)*root*tip)
-        albedo[yy:yy+tile,xx:xx+tile,3]=alpha
-    if i==9:albedo[yy:yy+tile,xx:xx+tile,3]=.82+.18*np.clip(grains,0,1)
-    normal[yy:yy+tile,xx:xx+tile,:3]=n*.5+.5
-    surface[yy:yy+tile,xx:xx+tile,:3]=metal
-    surface[yy:yy+tile,xx:xx+tile,3]=np.clip(1-rough+waves*.025,.02,.85)
-    m=bpy.data.materials.new(name);m.diffuse_color=(*col,1);m.use_nodes=True
-    bs=m.node_tree.nodes.get('Principled BSDF');bs.inputs['Base Color'].default_value=(*col,1)
-    bs.inputs['Metallic'].default_value=metal;bs.inputs['Roughness'].default_value=rough
-    vc=m.node_tree.nodes.new('ShaderNodeVertexColor');vc.layer_name='Decay'
-    mix=m.node_tree.nodes.new('ShaderNodeMixRGB');mix.blend_type='MULTIPLY';mix.inputs[0].default_value=1;mix.inputs[1].default_value=(*col,1)
-    m.node_tree.links.new(vc.outputs['Color'],mix.inputs[2]);m.node_tree.links.new(mix.outputs[0],bs.inputs['Base Color'])
-    materials.append(m)
-for label,pixels,nc in [('Albedo',albedo,False),('Normal',normal,True),('Surface',surface,True)]:
-    im=bpy.data.images.new('Revenant '+label,width=size,height=size,alpha=True)
-    if nc:im.colorspace_settings.name='Non-Color'
-    im.pixels.foreach_set(pixels.ravel());im.filepath_raw=str(TEXTURES/(label+'.png'));im.file_format='PNG';im.save()
-
 # Keep all MakeHuman topology (including real ears, palms, nails and toe webs).
 raw=[];body_faces=[];body_uv=[];uv=[];groups={};group=''
 for line in (ROOT/'ArtSource/Marchwarden/Anatomy/MakeHuman-base.obj').read_text().splitlines():
@@ -126,6 +54,58 @@ used=sorted({i for f in body_faces for i in f});lookup={i:j for j,i in enumerate
 source_points=[raw[i]*.105 for i in used]
 source_faces=[[lookup[i] for i in f] for f in body_faces]
 def M(n):return markers[n]*.105
+
+exec((ROOT/'Tools/ArtPipeline/revenant_hands.py').read_text(),globals())
+if '--skin-only' not in sys.argv:
+    write_chase_hand_poses(OUT/'hand-poses.json')
+if '--hand-poses-only' in sys.argv:
+    print('Exported anatomical chase hand poses',flush=True)
+    sys.exit(0)
+
+bpy.ops.object.select_all(action='SELECT');bpy.ops.object.delete(use_global=False)
+
+# Shared atlas: one skinned body draw (including eyes/armor), plus rigid variants.
+# UV0 is a tile number + local UV; the shader filters tile coordinates explicitly.
+palette=[('Necrotic skin',(.47,.50,.41),0,.88),('Burial linen',(.67,.64,.57),0,.98),
+ ('Oxidised iron',(.33,.345,.35),.70,.84),('Old oxblood leather',(.25,.14,.09),0,.94),
+ ('Exposed bone',(.68,.61,.43),0,.76),('Splintered oak',(.27,.18,.10),0,.85),
+ ('Tarnished bronze',(.32,.25,.14),.30,.94),('Clouded eyes',(.38,.37,.31),0,.90),('Matted hair',(.16,.11,.075),0,.98),('Scalp stubble',(.12,.10,.075),0,.98),
+ ('Clotted blood',(.12,.012,.009),0,.98),('Exposed muscle',(.34,.065,.048),0,.94),
+ ('Trouser linen',(.59,.57,.51),0,.98),('Faded facing',(.72,.68,.57),0,.98),
+ ('Riveted mail',(.43,.43,.40),.35,.96)]
+materials=[];rng=np.random.default_rng(518);tile=512;size=tile*4
+albedo=np.ones((size,size,4),dtype=np.float32)
+normal=np.ones_like(albedo);normal[:,:,:3]=(.5,.5,1)
+surface=np.ones_like(albedo);surface[:,:,:3]=0;surface[:,:,3]=.2
+for i,(name,col,metal,rough) in enumerate(palette):
+    y,x=np.mgrid[0:tile,0:tile]/tile
+    grains=rng.normal(0,1,(tile,tile))
+    yy=(i//4)*tile;xx=(i%4)*tile
+    color_map,normal_map,surface_map=material_maps(i,tile)
+    albedo[yy:yy+tile,xx:xx+tile,:3]=color_map
+    if i==8:
+        alpha=np.zeros_like(x)
+        for strand in range(12):
+            start=.045+strand/11*.91+rng.uniform(-.012,.012)
+            center=.5+(start-.5)*(1-y*.28)+.011*np.sin(y*math.tau*1.4+strand*.7)
+            root=np.clip(y/.10,0,1);tip=np.clip((1-y)/.18,0,1)
+            alpha=np.maximum(alpha,np.exp(-((x-center)/rng.uniform(.012,.021))**2)*root*tip)
+        albedo[yy:yy+tile,xx:xx+tile,3]=alpha
+    if i==9:albedo[yy:yy+tile,xx:xx+tile,3]=.82+.18*np.clip(grains,0,1)
+    normal[yy:yy+tile,xx:xx+tile,:3]=normal_map
+    surface[yy:yy+tile,xx:xx+tile]=surface_map
+    m=bpy.data.materials.new(name);m.diffuse_color=(*col,1);m.use_nodes=True
+    bs=m.node_tree.nodes.get('Principled BSDF');bs.inputs['Base Color'].default_value=(*col,1)
+    bs.inputs['Metallic'].default_value=metal;bs.inputs['Roughness'].default_value=rough
+    vc=m.node_tree.nodes.new('ShaderNodeVertexColor');vc.layer_name='Decay'
+    mix=m.node_tree.nodes.new('ShaderNodeMixRGB');mix.blend_type='MULTIPLY';mix.inputs[0].default_value=1;mix.inputs[1].default_value=(*col,1)
+    m.node_tree.links.new(vc.outputs['Color'],mix.inputs[2]);m.node_tree.links.new(mix.outputs[0],bs.inputs['Base Color'])
+    materials.append(m)
+for label,pixels,nc in [('Albedo',albedo,False),('Normal',normal,True),('Surface',surface,True)]:
+    im=bpy.data.images.new('Revenant '+label,width=size,height=size,alpha=True)
+    if nc:im.colorspace_settings.name='Non-Color'
+    im.pixels.foreach_set(pixels.ravel());im.filepath_raw=str(TEXTURES/(label+'.png'));im.file_format='PNG'
+    if '--skin-only' not in sys.argv:im.save()
 
 # Segment-space fitting: joints land exactly on the animation skeleton. Body
 # weights blend across joints, but never across opposing limbs or finger webs.
@@ -492,7 +472,7 @@ def export_objects(label,objects,grips):
     return dict(name=label,vertices=vertices,normals=normals,uv=uvs,colors=[dict(r=c[0],g=c[1],b=c[2],a=c[3]) for c in colors],tiles=tiles,triangles=indices,
         skinIndices=[b for ws in bw for b,w in ws],skinWeights=[round(w,7) for ws in bw for b,w in ws],grips=grips)
 
-exec((ROOT/'Tools/ArtPipeline/revenant_hands.py').read_text(),globals())
+
 exec((ROOT/'Tools/ArtPipeline/revenant_anatomy.py').read_text(),globals())
 exec((ROOT/'Tools/ArtPipeline/revenant_dread.py').read_text(),globals())
 for seed,kind in enumerate(roster):
@@ -501,7 +481,11 @@ for seed,kind in enumerate(roster):
     fit_wrist_seams(pts)
     mouth_faces=fit_lips(pts)
     prepare_wounds(pts,weights)
-    if kind=='Walker':texture_points=[p.copy() for p in pts]
+    if kind=='Walker':
+        texture_points=[p.copy() for p in pts]
+        if '--skin-only' in sys.argv:
+            exec((ROOT/'Tools/ArtPipeline/revenant_skin.py').read_text(),globals())
+            sys.exit(0)
     body_points=pts;body_weights=weights;body_normals=[Vector() for _ in pts]
     for f in source_faces:
         a,b,c=(pts[i] for i in f[:3]);n=(b-a).cross(c-a)

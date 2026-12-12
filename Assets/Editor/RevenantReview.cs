@@ -18,6 +18,13 @@ public static class RevenantReview
         void Check(bool ok,string what){report.AppendLine((ok?"PASS ":"FAIL ")+what);if(!ok)failures++;}
         var data=AssetDatabase.LoadAssetAtPath<RevenantAsset>("Assets/Resources/Revenants/Roster.asset");
         Check(data!=null&&data.forms.Length==8,"Eight Blender archetypes imported");
+        Check(data.surface.shader.isSupported&&!ShaderUtil.ShaderHasError(data.surface.shader),
+            "Revenant surface shader compiles on the review device");
+        foreach(string property in new[]{"_MainTex","_NormalAtlas","_SurfaceAtlas","_SkinNormal"})
+            Check(data.surface.GetTexture(property)!=null&&data.skinSurfaces.All(m=>m.GetTexture(property)==data.surface.GetTexture(property)),
+                "All four skin palettes share "+property);
+        Check(data.skinSurfaces.Select(m=>m.GetTexture("_SkinTex")).Where(t=>t!=null).Distinct().Count()==4,
+            "Four anatomical albedos are bound to the roster");
         var previous=SceneManager.GetActiveScene();bool replace=string.IsNullOrEmpty(previous.path);
         float shadowDistance=QualitySettings.shadowDistance;int cascades=QualitySettings.shadowCascades;var resolution=QualitySettings.shadowResolution;
         if(replace&&previous.isDirty)throw new InvalidOperationException("Save the untitled scene before opening the roster review");
@@ -48,6 +55,15 @@ public static class RevenantReview
                 {
                     var mesh=UnityEngine.Object.Instantiate(skin.sharedMesh);
                     var v=mesh.vertices;var n=mesh.normals;var weights=mesh.boneWeights;
+                    for(int shape=0;shape<mesh.blendShapeCount;shape++)
+                    {
+                        float weight=skin.GetBlendShapeWeight(shape)*.01f;
+                        if(weight<=0)continue;
+                        var dp=new Vector3[v.Length];var dn=new Vector3[v.Length];
+                        mesh.GetBlendShapeFrameVertices(shape,0,dp,dn,null);
+                        for(int i=0;i<v.Length;i++){v[i]+=dp[i]*weight;n[i]+=dn[i]*weight;}
+                    }
+                    mesh.ClearBlendShapes();
                     var matrices=skin.bones.Select((b,i)=>b.localToWorldMatrix*mesh.bindposes[i]).ToArray();
                     for(int i=0;i<v.Length;i++)
                     {
@@ -154,34 +170,79 @@ public static class RevenantReview
                     }
                 }
                 var walk=form.controller.animationClips.First(c=>c.name.EndsWith("_Walk"));
+                var lowSpine=visual.Body.bones.First(b=>b.name=="Base HumanSpine1");
+                var midSpine=visual.Body.bones.First(b=>b.name=="Base HumanSpine2");
+                var neck=visual.Body.bones.First(b=>b.name=="Base HumanNeck");
+                var rib=visual.Body.bones.First(b=>b.name=="Base HumanRibcage");
+                var crown=visual.Body.bones.First(b=>b.name=="Base HumanHead");
+                float lumbarBow=0;
+                foreach(var action in form.controller.animationClips.Where(c=>c.name.StartsWith(form.type+"_")))
+                for(int sample=0;sample<48;sample++)
+                {
+                    action.SampleAnimation(actor,action.length*sample/47f);
+                    var axis=actor.transform.InverseTransformVector(rib.position-lowSpine.position);
+                    var middle=actor.transform.InverseTransformVector(midSpine.position-lowSpine.position);
+                    lumbarBow=Mathf.Max(lumbarBow,Vector3.Dot(middle,Vector3.Cross(Vector3.right,axis).normalized));
+                }
+                Check(lumbarBow<.033f,$"{form.type}: lumbar spine stays within {lumbarBow*100:F1} cm forward of the pelvis-to-ribs line across living poses");
+                float maxTrunk=0,maxUpper=0;
+                void MeasurePosture()
+                {
+                    var trunk=actor.transform.InverseTransformDirection(neck.position-lowSpine.position);
+                    var upper=actor.transform.InverseTransformDirection(crown.position-rib.position);
+                    maxTrunk=Mathf.Max(maxTrunk,Mathf.Atan2(trunk.z,trunk.y)*Mathf.Rad2Deg);
+                    maxUpper=Mathf.Max(maxUpper,Mathf.Atan2(upper.z,upper.y)*Mathf.Rad2Deg);
+                }
                 float worstFloor=0;var vertices=mesh.vertices;var weights=mesh.boneWeights;
                 var sole=Enumerable.Range(0,vertices.Length).Where(i=>vertices[i].y<.11f&&(data.bones[weights[i].boneIndex0].Contains("Foot")||data.bones[weights[i].boneIndex0].EndsWith("Digit11"))).ToArray();
-                for(int frame=0;frame<16;frame++)
+                float Lowest(int[] pad,Matrix4x4[] matrices)
                 {
-                    walk.SampleAnimation(actor,walk.length*frame/16);
-                    var matrices=visual.Body.bones.Select((b,i)=>b.localToWorldMatrix*mesh.bindposes[i]).ToArray();
-                    float floorY=float.PositiveInfinity;
-                    foreach(int i in sole)
+                    float y=float.PositiveInfinity;
+                    foreach(int i in pad)
                     {
                         var p=vertices[i];var w=weights[i];
                         var q=matrices[w.boneIndex0].MultiplyPoint3x4(p)*w.weight0+matrices[w.boneIndex1].MultiplyPoint3x4(p)*w.weight1+matrices[w.boneIndex2].MultiplyPoint3x4(p)*w.weight2+matrices[w.boneIndex3].MultiplyPoint3x4(p)*w.weight3;
-                        floorY=Mathf.Min(floorY,q.y);
+                        y=Mathf.Min(y,q.y);
                     }
+                    return y;
+                }
+                for(int frame=0;frame<16;frame++)
+                {
+                    walk.SampleAnimation(actor,walk.length*frame/16);
+                    MeasurePosture();
+                    var matrices=visual.Body.bones.Select((b,i)=>b.localToWorldMatrix*mesh.bindposes[i]).ToArray();
+                    float floorY=Lowest(sole,matrices);
                     worstFloor=Mathf.Max(worstFloor,Mathf.Abs(floorY));
                     if(frame%4==0&&(form.type==ZombieType.Walker||form.type==ZombieType.Swordsman))
                         Capture(form.type+"-walk-"+frame,new Vector3(2.1f,1.55f,4.5f),new Vector3(0,.91f,0),1.11f);
                 }
                 Check(worstFloor<.015f,form.type+": walking soles remain on the authored floor (max "+worstFloor.ToString("F4")+"m)");
+                if(form.type==ZombieType.Walker||form.type==ZombieType.Spitter||form.type==ZombieType.Brute)
+                {
+                    for(int frame=0;frame<48;frame++)
+                    {
+                        walk.SampleAnimation(actor,walk.length*frame/48);
+                        var travel=Vector3.forward*(form.walkSpeed*walk.length*frame/48);
+                        actor.transform.position=travel;lane.SetActive(true);
+                        Capture(form.type+"-shamble-"+frame.ToString("D2"),travel+new Vector3(2.7f,1.32f,3.4f),
+                            travel+new Vector3(0,.89f,.07f),1.06f,440,520);
+                        actor.transform.position=Vector3.zero;lane.SetActive(false);
+                    }
+                }
                 var run=form.controller.animationClips.First(c=>c.name.EndsWith("_Run"));
                 var leftFoot=visual.Body.bones.First(b=>b.name=="Base HumanLLegFoot");
                 var rightFoot=visual.Body.bones.First(b=>b.name=="Base HumanRFoot");
                 var shoulder=visual.Body.bones.First(b=>b.name=="Base HumanRArmUpperarm");
-                float forward=0,back=0,farthest=-1,nearest=1,maxRunBend=0;
-                for(int frame=0;frame<24;frame++)
+                float forward=0,back=0,farthest=-1,nearest=1,maxRunBend=0,peakOpenReach=0;
+                const int pursuitFrames=48;
+                for(int frame=0;frame<pursuitFrames;frame++)
                 {
-                    run.SampleAnimation(actor,run.length*frame/24);
+                    run.SampleAnimation(actor,run.length*frame/pursuitFrames);
+                    MeasurePosture();
                     float step=leftFoot.position.z-rightFoot.position.z;
                     float swing=visual.SwordHand.position.z-shoulder.position.z;
+                    if(!armed&&visual.Body.GetBlendShapeWeight(mesh.GetBlendShapeIndex("OpenR"))>65)
+                        peakOpenReach=Mathf.Max(peakOpenReach,swing);
                     if(step>farthest){farthest=step;forward=swing;}
                     if(step<nearest){nearest=step;back=swing;}
                     foreach(bool left in new[]{false,true})
@@ -190,20 +251,111 @@ public static class RevenantReview
                         var grip=left?form.left:form.right;
                         maxRunBend=Mathf.Max(maxRunBend,Vector3.Angle(palm.TransformDirection(grip.distal),palm.position-palm.parent.position));
                     }
-                    if(form.type==ZombieType.Runner||form.type==ZombieType.Brute||form.type==ZombieType.Bulwark)
+                    if(form.type==ZombieType.Walker||form.type==ZombieType.Runner||form.type==ZombieType.Brute||form.type==ZombieType.Bulwark)
                     {
                         float stride=form.runSpeed*run.length;
                         if(frame==0)
                             for(int mark=0;mark<lane.transform.childCount;mark++)
-                                lane.transform.GetChild(mark).localPosition=new Vector3(0,.003f,(mark-6)*stride/4);
-                        var travel=Vector3.forward*(stride*frame/24);
+                                lane.transform.GetChild(mark).localPosition=new Vector3(0,.003f,(mark-6)*stride/8);
+                        var travel=Vector3.forward*(stride*frame/pursuitFrames);
                         actor.transform.position=travel;lane.SetActive(true);
-                        Capture(form.type+"-run-"+frame.ToString("D2"),travel+new Vector3(4.2f,1.35f,1.9f),travel+new Vector3(0,.86f,.10f),1.04f,440,520);
+                        var view=form.type==ZombieType.Walker?new Vector3(.75f,1.43f,4.5f):new Vector3(3.3f,1.35f,2.8f);
+                        Capture(form.type+"-run-"+frame.ToString("D2"),travel+view,travel+new Vector3(0,.86f,.10f),1.04f,440,520);
                         actor.transform.position=Vector3.zero;lane.SetActive(false);
                     }
                 }
-                Check(farthest-nearest>1f&&forward-back>.12f,form.type+": running hand advances with the opposite foot");
+                Check(farthest-nearest>form.runSpeed*run.length*.25f&&forward-back>.12f,
+                    $"{form.type}: feet separate by {farthest-nearest:F2} m across the stride and the opposite hand advances {forward-back:F2} m");
+                if(!armed)Check(peakOpenReach>.38f,$"{form.type}: the open hand reaches {peakOpenReach:F2} m forward of the shoulder in full pursuit");
                 Check(maxRunBend<56f,form.type+": running wrists stay within their anatomical bend limit");
+                var compact=form.controller.animationClips.First(c=>c.name.EndsWith("_CompactRun"));
+                foreach(var clip in new[]{compact,run})
+                {
+                    float minHead=float.PositiveInfinity,maxHead=float.NegativeInfinity,maxAir=0;
+                    float minHip=float.PositiveInfinity,maxHip=float.NegativeInfinity;
+                    var recoveries=new float[2];
+                    float peakFootSpeed=0;
+                    var previousFootRotation=new Quaternion[2];
+                    var hip=visual.Body.bones.First(b=>b.name=="Base HumanPelvis");
+                    for(int frame=0;frame<96;frame++)
+                    {
+                        clip.SampleAnimation(actor,clip.length*frame/96);
+                        minHead=Mathf.Min(minHead,crown.position.y);maxHead=Mathf.Max(maxHead,crown.position.y);
+                        minHip=Mathf.Min(minHip,hip.position.y);maxHip=Mathf.Max(maxHip,hip.position.y);
+                        var skin=visual.Body.bones.Select((b,i)=>b.localToWorldMatrix*mesh.bindposes[i]).ToArray();
+                        maxAir=Mathf.Max(maxAir,Lowest(sole,skin));
+                        recoveries[0]=Mathf.Max(recoveries[0],leftFoot.position.y);
+                        recoveries[1]=Mathf.Max(recoveries[1],rightFoot.position.y);
+                        for(int side=0;side<2;side++)
+                        {
+                            var rotation=side==0?leftFoot.rotation:rightFoot.rotation;
+                            if(frame>0)peakFootSpeed=Mathf.Max(peakFootSpeed,Quaternion.Angle(previousFootRotation[side],rotation)*96/clip.length);
+                            previousFootRotation[side]=rotation;
+                        }
+                    }
+                    Check(maxHead-minHead<.11f&&maxHip-minHip<.072f,
+                        $"{clip.name}: head travels {(maxHead-minHead)*100:F1} cm vertically, pelvis {(maxHip-minHip)*100:F1} cm");
+                    Check(minHip>.71f,$"{clip.name}: lowest pelvis is {minHip:F2} m on the unscaled rig");
+                    Check(maxAir>.006f&&maxAir<.095f,$"{clip.name}: peak clearance under both soles {maxAir*100:F1} cm");
+                    Check(Mathf.Min(recoveries[0],recoveries[1])>(clip==run?.31f:.26f),
+                        $"{clip.name}: left and right ankles recover to {recoveries[0]:F2} / {recoveries[1]:F2} m");
+                    Check(peakFootSpeed<1420,$"{clip.name}: peak foot angular speed at push-off and recovery is {peakFootSpeed:F0} degrees/s");
+                    float difference=0;
+                    for(int beat=0;beat<12;beat++)
+                    {
+                        float t=clip.length*beat/24f;
+                        clip.SampleAnimation(actor,t);
+                        var left=visual.ShieldHand.position-rib.position;var right=visual.SwordHand.position-rib.position;
+                        clip.SampleAnimation(actor,t+clip.length*.5f);
+                        difference=Mathf.Max(difference,Mathf.Max((visual.ShieldHand.position-rib.position-left).magnitude,
+                            (visual.SwordHand.position-rib.position-right).magnitude));
+                    }
+                    Check(difference>.04f,$"{clip.name}: hand position relative to chest differs by {difference*100:F1} cm between successive strides");
+                    for(int side=0;side<2;side++)
+                    {
+                        if(!RevenantHandShapes.Free(form.type,side))continue;
+                        float excursion=0;
+                        foreach(bool open in new[]{true,false})
+                        {
+                            int shape=mesh.GetBlendShapeIndex(RevenantHandShapes.Name(side,open));
+                            var dp=new Vector3[mesh.vertexCount];mesh.GetBlendShapeFrameVertices(shape,0,dp,null,null);
+                            float peak=0;
+                            for(int f=0;f<24;f++)
+                            {
+                                clip.SampleAnimation(actor,clip.length*f/24);
+                                peak=Mathf.Max(peak,visual.Body.GetBlendShapeWeight(shape));
+                            }
+                            excursion+=dp.Max(d=>d.magnitude)*peak*.01f;
+                        }
+                        Check(excursion>.035f,$"{clip.name} hand {side}: sampled extension and flexion total {excursion*100:F1} cm");
+                    }
+                }
+                float loadedError=0,leastPushOff=float.PositiveInfinity;
+                for(int leg=0;leg<2;leg++)
+                {
+                    var pads=sole.Where(i=>(vertices[i].x<0)==(leg==0)).ToArray();
+                    float backZ=pads.Min(i=>vertices[i].z),span=pads.Max(i=>vertices[i].z)-backZ;
+                    var heel=pads.Where(i=>vertices[i].z<backZ+.28f*span).ToArray();
+                    var ball=pads.Where(i=>vertices[i].z>backZ+.65f*span).ToArray();
+                    for(int stride=0;stride<2;stride++)
+                    {
+                        float contact=RevenantAsset.ContactAt(form.type,leg,stride);
+                        float support=RevenantAsset.FootAt(form.type,leg,(contact+.001f)*.5f).support;
+                        foreach(var clip in new[]{compact,run})
+                        foreach(float load in new[]{.25f,.45f,.65f,.97f})
+                        {
+                            clip.SampleAnimation(actor,Mathf.Repeat((contact+load*support)*.5f,1)*clip.length);
+                            var skin=visual.Body.bones.Select((b,i)=>b.localToWorldMatrix*mesh.bindposes[i]).ToArray();
+                            float rear=Lowest(heel,skin),front=Lowest(ball,skin);
+                            if(load<.9f)loadedError=Mathf.Max(loadedError,Mathf.Max(Mathf.Abs(rear),Mathf.Abs(front)));
+                            else leastPushOff=Mathf.Min(leastPushOff,rear-front);
+                        }
+                    }
+                }
+                Check(loadedError<.018f&&leastPushOff>.018f,$"{form.type}: heel and ball land within {loadedError*100:F1} cm of the floor under load, heel rises {leastPushOff*100:F1} cm at push-off");
+                for(int frame=0;frame<24;frame++){compact.SampleAnimation(actor,compact.length*frame/24);MeasurePosture();}
+                Check(maxTrunk>18f&&maxTrunk<38f&&maxUpper<maxTrunk+22f,
+                    $"{form.type}: spine drives forward below the shoulders (trunk {maxTrunk:F1}, upper {maxUpper:F1} degrees)");
                 float loopAngle=0,loopPosition=0;
                 foreach(var clip in form.controller.animationClips.Where(c=>c.name.EndsWith("_Guard")||c.name.EndsWith("_Walk")||c.name.EndsWith("_Run")||c.name.EndsWith("_CompactRun")))
                 {

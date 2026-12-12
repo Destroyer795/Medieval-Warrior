@@ -35,6 +35,34 @@ public static class RevenantBuilder
         UnityEngine.Object.DestroyImmediate(go);Debug.Log("[Revenants] Exported "+bones.Length+" animation joints");
     }
 
+    static readonly string[] TextureNames={"Albedo","Normal","Surface","Skin0","Skin1","Skin2","Skin3","SkinNormal"};
+
+    static void ImportTextures()
+    {
+        foreach(string name in TextureNames)
+        {
+            var importer=(TextureImporter)AssetImporter.GetAtPath(Destination+"/Textures/"+name+".png");
+            bool normal=name=="Normal"||name=="SkinNormal";
+            importer.textureType=normal?TextureImporterType.NormalMap:TextureImporterType.Default;
+            importer.sRGBTexture=!normal&&name!="Surface";
+            importer.maxTextureSize=2048;
+            importer.mipmapEnabled=true;
+            importer.filterMode=FilterMode.Trilinear;
+            importer.anisoLevel=4;
+            importer.wrapMode=TextureWrapMode.Clamp;
+            importer.textureCompression=TextureImporterCompression.CompressedHQ;
+            importer.SaveAndReimport();
+        }
+    }
+
+    [MenuItem("Medieval Warrior/Revenants/Refresh textures and review")]
+    public static void ReviewMaterials()
+    {
+        AssetDatabase.Refresh();
+        ImportTextures();
+        RevenantReview.Run();
+    }
+
     [MenuItem("Medieval Warrior/Revenants/Import Blender roster")]
     public static void Build()
     {
@@ -46,15 +74,11 @@ public static class RevenantBuilder
         data.bones=reference.bones.Select(b=>b.name).ToArray();data.forms=new RevenantAsset.Form[ZombieTypes.Count];
         var material=AssetDatabase.LoadAssetAtPath<Material>(Destination+"/Revenant.mat");
         if(material==null){material=new Material(Shader.Find("Medieval Warrior/Revenant PBR"));AssetDatabase.CreateAsset(material,Destination+"/Revenant.mat");}
-        foreach(string label in new[]{"Albedo","Normal","Surface","Skin0","Skin1","Skin2","Skin3","SkinNormal"})
+        ImportTextures();
+        foreach(string label in new[]{"Albedo","Normal","Surface"})
         {
             string path=Destination+"/Textures/"+label+".png";
-            var importer=(TextureImporter)AssetImporter.GetAtPath(path);
-            importer.textureType=TextureImporterType.Default;importer.sRGBTexture=label=="Albedo"||label.StartsWith("Skin")&&label!="SkinNormal";
-            importer.maxTextureSize=2048;importer.mipmapEnabled=true;importer.wrapMode=TextureWrapMode.Clamp;
-            importer.textureCompression=TextureImporterCompression.CompressedHQ;importer.SaveAndReimport();
-            if(label=="Albedo"||label=="Normal"||label=="Surface")
-                material.SetTexture(label=="Albedo"?"_MainTex":label=="Normal"?"_NormalAtlas":"_SurfaceAtlas",AssetDatabase.LoadAssetAtPath<Texture2D>(path));
+            material.SetTexture(label=="Albedo"?"_MainTex":label=="Normal"?"_NormalAtlas":"_SurfaceAtlas",AssetDatabase.LoadAssetAtPath<Texture2D>(path));
         }
         material.SetTexture("_SkinTex",AssetDatabase.LoadAssetAtPath<Texture2D>(Destination+"/Textures/Skin0.png"));
         material.SetTexture("_SkinNormal",AssetDatabase.LoadAssetAtPath<Texture2D>(Destination+"/Textures/SkinNormal.png"));

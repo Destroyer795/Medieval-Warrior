@@ -22,20 +22,52 @@ if '--skip-skin' not in sys.argv or not (TEXTURES/'Skin3.png').exists():
     sores=nodes.new('ShaderNodeTexNoise');sores.noise_dimensions='4D';sores.inputs['Scale'].default_value=26;sores.inputs['Detail'].default_value=4;sores.inputs['Distortion'].default_value=1.4;links.new(coord.outputs['Generated'],sores.inputs['Vector'])
     lesions=nodes.new('ShaderNodeValToRGB');lesions.color_ramp.elements[0].position=.69;lesions.color_ramp.elements[1].position=.79;links.new(sores.outputs['Fac'],lesions.inputs[0])
     tissue=nodes.new('ShaderNodeMixRGB');tissue.inputs[2].default_value=(.105,.022,.012,1);links.new(lesions.outputs[0],tissue.inputs[0]);links.new(multiply.outputs[0],tissue.inputs[1]);links.new(tissue.outputs[0],emit.inputs['Color'])
+    # Broken capillaries follow the same object-space field across UV seams.
+    vessels=nodes.new('ShaderNodeTexNoise');vessels.noise_dimensions='4D'
+    vessels.inputs['Scale'].default_value=30;vessels.inputs['Detail'].default_value=2.2
+    vessels.inputs['Distortion'].default_value=1.15
+    links.new(coord.outputs['Object'],vessels.inputs['Vector'])
+    vessel_mask=nodes.new('ShaderNodeValToRGB')
+    stops=vessel_mask.color_ramp.elements
+    stops[0].position=.473;stops[0].color=(0,0,0,1)
+    stops[1].position=.527;stops[1].color=(0,0,0,1)
+    stops.new(.5).color=(.31,.31,.31,1)
+    links.new(vessels.outputs['Fac'],vessel_mask.inputs[0])
+    veins=nodes.new('ShaderNodeMixRGB')
+    veins.inputs[2].default_value=(.15,.084,.084,1)
+    links.new(vessel_mask.outputs[0],veins.inputs[0])
+    links.new(tissue.outputs[0],veins.inputs[1]);links.new(veins.outputs[0],emit.inputs['Color'])
     target=nodes.new('ShaderNodeTexImage');nodes.active=target
-    scene=bpy.context.scene;scene.render.engine='CYCLES';scene.cycles.samples=1;scene.render.bake.margin=12
-    for variation in range(4):
+    scene=bpy.context.scene;scene.render.engine='CYCLES';scene.cycles.samples=1;scene.render.bake.margin=16
+    palettes=[
+        ((.105,.061,.046),(.235,.185,.14),(.40,.36,.28),(.54,.49,.39),(.64,.58,.48)),
+        ((.09,.063,.069),(.20,.16,.155),(.35,.31,.30),(.47,.44,.39),(.59,.56,.49)),
+        ((.084,.049,.034),(.17,.114,.074),(.29,.218,.15),(.40,.32,.235),(.50,.41,.31)),
+        ((.125,.076,.068),(.255,.185,.165),(.414,.336,.29),(.54,.46,.375),(.64,.56,.47))]
+    for variation,palette in enumerate(palettes):
+        for stop,color in zip(cr.elements,palette):stop.color=(*color,1)
         noise.inputs['W'].default_value=variation*3.91;sores.inputs['W'].default_value=variation*7.31
+        vessels.inputs['W'].default_value=variation*1.73
         im=bpy.data.images.new('Revenant Skin '+str(variation),width=2048,height=2048,alpha=False);target.image=im
         bpy.ops.object.bake(type='EMIT');im.filepath_raw=str(TEXTURES/('Skin'+str(variation)+'.png'));im.file_format='PNG';im.save();im.pack()
         print('REVENANT UV skin bake',variation,flush=True)
+    # Bake pores into the mesh's own tangent frame. Broad dry folds survive
+    # distance filtering while the smaller pits resolve on the face and hands.
+    folds=nodes.new('ShaderNodeTexNoise');folds.inputs['Scale'].default_value=48
+    folds.inputs['Detail'].default_value=2;folds.inputs['Distortion'].default_value=1.1
+    links.new(coord.outputs['Object'],folds.inputs['Vector'])
+    links.new(coord.outputs['Object'],pores.inputs['Vector'])
+    pores.inputs['Scale'].default_value=210
+    bs=nodes.new('ShaderNodeBsdfPrincipled')
+    crease=nodes.new('ShaderNodeBump');crease.inputs['Distance'].default_value=.0019
+    links.new(folds.outputs['Fac'],crease.inputs['Height'])
+    pore=nodes.new('ShaderNodeBump');pore.inputs['Distance'].default_value=.00085
+    links.new(crease.outputs['Normal'],pore.inputs['Normal']);links.new(pores.outputs['Fac'],pore.inputs['Height'])
+    links.new(pore.outputs['Normal'],bs.inputs['Normal']);links.new(bs.outputs[0],output.inputs['Surface'])
+    im=bpy.data.images.new('Revenant Skin Normal',width=2048,height=2048,alpha=False)
+    im.colorspace_settings.name='Non-Color';target.image=im;nodes.active=target
+    scene.render.bake.normal_space='TANGENT'
+    bpy.ops.object.bake(type='NORMAL');im.filepath_raw=str(TEXTURES/'SkinNormal.png');im.file_format='PNG';im.save();im.pack()
     bpy.data.objects.remove(bake,do_unlink=True)
-    # Fine pores and dry fissures in tangent space, mip-filtered at distance.
-    n=2048;y,x=np.mgrid[0:n,0:n]/n;r=np.random.default_rng(744)
-    height=r.normal(0,.035,(n,n))+.025*np.sin(x*math.tau*387+np.sin(y*83))*np.sin(y*math.tau*349)
-    dx=(np.roll(height,-1,1)-np.roll(height,1,1))*.8;dy=(np.roll(height,-1,0)-np.roll(height,1,0))*.8
-    normal=np.stack((-dx,-dy,np.ones_like(dx)),-1);normal/=np.linalg.norm(normal,axis=-1,keepdims=True)
-    rgba=np.ones((n,n,4),dtype=np.float32);rgba[:,:,:3]=normal*.5+.5
-    im=bpy.data.images.new('Revenant Skin Normal',width=n,height=n,alpha=True);im.colorspace_settings.name='Non-Color';im.pixels.foreach_set(rgba.ravel());im.filepath_raw=str(TEXTURES/'SkinNormal.png');im.file_format='PNG';im.save();im.pack()
     for name,hidden in visibility.items():
         if name in bpy.data.objects:bpy.data.objects[name].hide_render=hidden

@@ -7,11 +7,18 @@ action is local to its own rig; the eight-character lineup stays in place.
 import bpy,json,math,sys
 from pathlib import Path
 from mathutils import Matrix,Vector
+from mathutils.kdtree import KDTree
 ROOT=Path(__file__).resolve().parents[2]
 path=ROOT/'ArtSource/Revenants/Revenants.blend'
 bpy.ops.wm.open_mainfile(filepath=str(path))
+sys.path.insert(0,str(ROOT/'Tools/ArtPipeline'))
+from revenant_materials import finish_materials, repack
 gaits_only='--gaits-only' in sys.argv
 bpy.context.preferences.filepaths.save_version=0
+if '--materials-only' in sys.argv:
+    repack(ROOT/'Assets/Resources/Revenants/Textures')
+    bpy.ops.wm.save_as_mainfile(filepath=str(path),compress=True)
+    sys.exit(0)
 for action in list(bpy.data.actions):
     if ' / ' in action.name and (not gaits_only or action.name.endswith(('_Walk','_CompactRun','_Run'))):bpy.data.actions.remove(action,do_unlink=True)
 for name in ('Large warm softbox','Cool fill','Rim','Studio ground','Roster presentation'):
@@ -29,8 +36,33 @@ def visit(i):
     if i not in order:order.append(i)
 for i in range(len(rig)):visit(i)
 bpy.context.scene.render.fps=30
+hand_library=json.loads((ROOT/'Tools/ArtPipeline/Revenants/hand-poses.json').read_text())['sides']
+def hand_vector(value):return Vector((value['x'],-value['z'],value['y']))
+def attach_fingers(armature,kind):
+    free=[]
+    for s,side in enumerate(('L','R')):
+        if kind=='Bulwark' or side=='R' and kind in ('Warlord','Swordsman'):continue
+        hand=next(ob for ob in armature.children if ob.name.startswith('Continuous anatomical '+side+' hand and wrist'))
+        samples=hand_library[s]['samples'];tree=KDTree(len(samples))
+        for i,sample in enumerate(samples):tree.insert(hand_vector(sample['p']),i)
+        tree.balance()
+        if not hand.data.shape_keys:hand.shape_key_add(name='Basis')
+        prop='Fingers'+side;armature[prop]=0.;free.append((prop,'leftGrip' if side=='L' else 'rightGrip'))
+        for field,name,sign in [('opened','Open',1),('hooked','Hook',-1)]:
+            key=hand.data.shape_keys.key_blocks.get(name) or hand.shape_key_add(name=name,from_mix=False)
+            for v in hand.data.vertices:
+                _,i,distance=tree.find(v.co)
+                key.data[v.index].co=v.co+hand_vector(samples[i][field]) if distance<.001 else v.co
+            key.driver_remove('value')
+            driver=key.driver_add('value').driver
+            var=driver.variables.new();var.name='grip';var.type='SINGLE_PROP'
+            var.targets[0].id=armature;var.targets[0].data_path='["'+prop+'"]'
+            driver.expression='max(0,grip)' if sign>0 else 'max(0,-grip)'
+    return free
+
 for kind in ['Walker','Runner','Brute','Spitter','Bloater','Warlord','Swordsman','Bulwark']:
     ao=bpy.data.objects[kind+' rig'];ao.animation_data_create()
+    free=attach_fingers(ao,kind)
     for pb in ao.pose.bones:pb.rotation_mode='QUATERNION'
     for action in actions:
         if action['form'] not in (kind,'Shared'):continue
@@ -38,6 +70,8 @@ for kind in ['Walker','Runner','Brute','Spitter','Bloater','Warlord','Swordsman'
         previous_rotation={}
         for sample in action['samples']:
             frame=sample['time']*30
+            for prop,field in free:
+                ao[prop]=sample[field];ao.keyframe_insert(data_path='["'+prop+'"]',frame=frame,group='Hands')
             desired={i:axis@matrix(sample['frames'][i])@bind[i]@inverse@ao.data.bones[rig[i]['name']].matrix_local for i in order}
             for i in order:
                 pb=ao.pose.bones[rig[i]['name']]
@@ -50,6 +84,7 @@ for kind in ['Walker','Runner','Brute','Spitter','Bloater','Warlord','Swordsman'
         for curve in a.fcurves:
             for key in curve.keyframe_points:key.interpolation='LINEAR'
     ao.animation_data.action=next(a for a in bpy.data.actions if a.name==kind+' / '+kind+'_Guard')
+    for prop,_ in free:ao[prop]=0.
 
 if not gaits_only:
     # Match Unity's anatomical skin maps and cutout strands in the editable source.
@@ -58,6 +93,7 @@ if not gaits_only:
     for label in ('Albedo','Normal','Surface','Skin0','Skin1','Skin2','Skin3','SkinNormal'):
         im=bpy.data.images.load(str(texture_dir/(label+'.png')),check_existing=False);im.name='Revenant reviewed '+label
         if label in ('Normal','Surface','SkinNormal'):im.colorspace_settings.name='Non-Color'
+        if label=='Surface':im.alpha_mode='CHANNEL_PACKED'
         im.pack();images[label]=im
     palette=['Necrotic skin','Burial linen','Oxidised iron','Old oxblood leather','Exposed bone','Splintered oak','Tarnished bronze','Clouded eyes','Matted hair','Scalp stubble','Clotted blood','Exposed muscle','Trouser linen','Faded facing','Riveted mail']
     for index,name in enumerate(palette):
@@ -112,9 +148,11 @@ if not gaits_only:
             for slot in ob.material_slots:
                 if slot.material==bpy.data.materials['Necrotic skin']:slot.material=skin_materials[index%4]
                 elif slot.material and slot.material.name in dyed:slot.material=dyed[slot.material.name]
-    bpy.context.scene.frame_set(0);bpy.context.scene.frame_end=math.ceil(max(a['duration'] for a in actions)*30)
+    bpy.context.scene.frame_set(0)
     for kind,scale in zip(['Walker','Runner','Brute','Spitter','Bloater','Warlord','Swordsman','Bulwark'],[1,.93,1.45,.98,1.18,1.85,1.06,1.08]):bpy.data.objects[kind+' rig'].scale=(scale,)*3
 
+if not gaits_only:finish_materials()
+bpy.context.scene.frame_end=math.ceil(max(a.frame_range[1] for a in bpy.data.actions if ' / ' in a.name))
 # Verify editable action playback against the exported Unity joint frames.
 # Compare rig-local matrices, excluding each character's presentation placement.
 audit=[]
@@ -123,15 +161,24 @@ for kind in ('Walker','Runner','Brute','Spitter','Bloater','Warlord','Swordsman'
     for data in (action for action in actions if action['form'] in (kind,'Shared')):
         name=data['name']
         ao.animation_data.action=bpy.data.actions[kind+' / '+name];error=0
-        for index in (0,len(data['samples'])//2,len(data['samples'])-1):
+        for index in sorted({round((len(data['samples'])-1)*part/4) for part in range(5)}):
             sample=data['samples'][index];frame=sample['time']*30
             bpy.context.scene.frame_set(math.floor(frame),subframe=frame%1);bpy.context.view_layer.update()
+            for ob in ao.children:
+                if not ob.name.startswith('Continuous anatomical') or not ob.data.shape_keys:continue
+                side='L' if ' L hand' in ob.name else 'R'
+                grip=sample['leftGrip' if side=='L' else 'rightGrip']
+                keys=ob.data.shape_keys.key_blocks
+                if abs(keys['Open'].value-max(0,grip))>.005 or abs(keys['Hook'].value-max(0,-grip))>.005:
+                    raise RuntimeError('Finger driver disagrees with Unity: '+kind+' '+side+' '+name)
             for i,b in enumerate(rig):
                 expected=axis@matrix(sample['frames'][i])@bind[i]@inverse@ao.data.bones[b['name']].matrix_local
                 actual=ao.pose.bones[b['name']].matrix
                 error=max(error,max(abs(actual[r][c]-expected[r][c]) for r in range(4) for c in range(4)))
         audit.append(dict(rig=kind,action=name,max_matrix_error=error))
     ao.animation_data.action=bpy.data.actions[kind+' / '+kind+'_Guard']
+    for side in ('L','R'):
+        if 'Fingers'+side in ao:ao['Fingers'+side]=0.
 validation=dict(rigs=8,actions=len(bpy.data.actions),samples=audit,passed=all(a['max_matrix_error']<.003 for a in audit))
 (ROOT/'Artifacts/Revenants'/('gait-validation.json' if gaits_only else 'blender-validation.json')).write_text(json.dumps(validation,indent=2))
 if not validation['passed']:raise RuntimeError('Blender pose transfer failed; see Artifacts/Revenants/blender-validation.json')

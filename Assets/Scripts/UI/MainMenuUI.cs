@@ -297,7 +297,8 @@ public class MainMenuUI : MonoBehaviour
             "Medieval Castle - Advance Studios\n" +
             "Marchwarden warrior & equipment - original project art\n" +
             "Knight animation rig & clips - Toon RTS / Polygon Blacksmith\n" +
-            "Free Zombie pack\n" +
+            "Undead rig and source motion - Free Zombie pack\n" +
+            "Pursuit - CMU Graphics Lab (NSF EIA-0196217), BVHs by Bruce Hahne\n" +
             "Terrain textures & sky - Poly Haven (CC0)\n\n" +
             "<color=#F5CB73>Fonts</color>\n" +
             "Cinzel Decorative - Natanael Gama (SIL OFL)\n" +

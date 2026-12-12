@@ -32,9 +32,14 @@ def sculpt_body(p,index):
     if hip>0:
         q.x*=1+(hips-1)*hip
         if q.z<-.055:
-            rear=-.118-.020*math.exp(-((abs(q.x)-.080)/.060)**2)
+            rear=-.107-.015*math.exp(-((abs(q.x)-.080)/.060)**2)
             blend=hip*.72*smooth((-q.z-.055)/.055)
             q.z=q.z*(1-blend)+rear*blend
+            q.y-=.020*blend
+    # The source spine recesses forward between the sacrum and low ribs.
+    # Fill the posterior wall locally; keep the abdominal and lateral profiles.
+    lumbar=smooth((q.y-1.015)/.13)*(1-smooth((q.y-1.22)/.16))
+    q.z-=.048*lumbar*trunk*smooth((-q.z-.012)/.055)
     for bone,weight in skin[index]:
         segment=next((s for s in segments if s['index']==bone and any(a in s['name'] for a in ('Upperarm','Forearm','Thigh','Calf'))),None)
         if segment is None:continue
@@ -150,6 +155,8 @@ def make_breeches():
             y=bottom+(1.005-bottom)*t
             rx=(.174*hips+.012)*(1-smooth(t))+waist_rx*smooth(t)
             rz=.132*hips*(1-smooth(t))+waist_rz*smooth(t)
+            if math.cos(angle)<0:
+                rz-=.015*(1-smooth(t))*math.cos(angle)**2
             fold=.0023*math.sin(angle*15+seed)*math.sin(t*math.pi)
             center_z=-.020*(1-smooth(t))+waist_z*smooth(t)
             vertices.append(Vector((math.sin(angle)*(rx+fold),y,center_z+math.cos(angle)*(rz+fold))))

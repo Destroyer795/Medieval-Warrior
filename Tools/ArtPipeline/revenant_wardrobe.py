@@ -54,7 +54,9 @@ def lower_weights(height, side):
     # Side and rear gores travel with their thigh. The waist sits on the pelvis.
     leg = .94 * smooth((1.015-height)/.30)
     right = smooth((side+.30)/.60)
-    return {"Pelvis":1-leg, "LLegThigh":leg*(1-right), "RThigh":leg*right}
+    lumbar=.86*smooth((height-.915)/.15)
+    return {"Pelvis":(1-leg)*(1-lumbar), "Spine1":(1-leg)*lumbar,
+            "LLegThigh":leg*(1-right), "RThigh":leg*right}
 
 
 def upper_weights(height):

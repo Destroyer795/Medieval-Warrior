@@ -64,6 +64,17 @@ if 'HAND_LIBRARY' not in globals():
             posed=sum(((matrices[f][j][0]@(p-chains[f][j])+matrices[f][j][1])*ws[j] for j in range(3)),Vector());result.append(p.lerp(posed,strength))
         return result
     HAND_LIBRARY={'Power':deform(closed),'Claw':deform(claw)}
+    # A reaching hand straightens first at the knuckles. Each finger has its
+    # own remaining curl and fans from the MCP, keeping its phalange lengths.
+    spread={}
+    for f,yaw in zip(range(2,6),(-9,-2,6,16)):
+        chain=finger_pose(f,(2+(f-2)*2,8+(f-2)*4,5))
+        fan=Matrix.Rotation(math.radians(yaw),3,'Z')
+        spread[f]=[chain[0]+fan@(p-chain[0]) for p in chain]
+    spread[1]=thumb_pose(((.057,.055,.001),(.068,.071,-.002),(.073,.085,-.007)))
+    hook={f:finger_pose(f,(33+4*f,52+3*f,28+2*f)) for f in range(2,6)}
+    hook[1]=thumb_pose(((.040,.061,-.012),(.037,.078,-.022),(.024,.084,-.031)))
+    HAND_LIBRARY.update(Open=deform(spread),Hook=deform(hook))
     hand_removed=[]
     for i in used:
         p=raw[i].copy();p.x=-abs(p.x);c=HC(p)
@@ -92,6 +103,20 @@ def fit_wrist_seams(points):
         q=c.lerp(forearm_fit@c,smooth((-c.y-.005)/.060))
         target=wrist+across*q.x+distal*q.y+dorsal*q.z
         points[i]=points[i].lerp(target,smooth((c.y+.145)/.075))
+
+def write_chase_hand_poses(path):
+    # Export the placed vertices so all three Unity LODs can sample the same
+    # anatomical shapes even after triangulation, UV splits and decimation.
+    sides=[]
+    for side in ('L','R'):
+        wrist,distal,across,dorsal,_,_=target_hand_frame(side)
+        def direction(v):return across*v.x+distal*v.y+dorsal*v.z
+        samples=[]
+        for base,opened,hooked in zip(HAND_LIBRARY['Claw'],HAND_LIBRARY['Open'],HAND_LIBRARY['Hook']):
+            if base.y<.012:continue
+            samples.append(dict(p=vec(wrist+direction(base)),opened=vec(direction(opened-base)),hooked=vec(direction(hooked-base))))
+        sides.append(dict(samples=samples))
+    path.write_text(json.dumps(dict(sides=sides),separators=(',',':')))
 
 def make_hands():
     result=[]

@@ -82,6 +82,7 @@ public partial class SmokeTestDriver : MonoBehaviour
             {
                 yield return ReviewLiveChase(knight);
                 yield return ReviewRevenants(knight,knight.GetComponent<PlayerHealth>());
+                yield return ReviewRunner(knight,knight.GetComponent<PlayerHealth>());
             }
             Finish(savedMode,savedDiff);yield break;
         }
@@ -1228,23 +1229,102 @@ public partial class SmokeTestDriver : MonoBehaviour
             var visual=enemy.GetComponent<RevenantVisual>();var anim=enemy.GetComponent<Animator>();
             anim.cullingMode=AnimatorCullingMode.AlwaysAnimate;
             var ball=visual.Body.bones.First(b=>b.name=="Base HumanLLegDigit11");
-            bool held=false;int contacts=0,pairs=0;float drift=0,peak=0,until=Time.realtimeSinceStartup+8;
+            var shoulder=visual.Body.bones.First(b=>b.name=="Base HumanRArmUpperarm");
+            var otherShoulder=visual.Body.bones.First(b=>b.name=="Base HumanLArmUpperarm");
+            var lowSpine=visual.Body.bones.First(b=>b.name=="Base HumanSpine1");
+            var neck=visual.Body.bones.First(b=>b.name=="Base HumanNeck");
+            var head=visual.Body.bones.First(b=>b.name=="Base HumanHead");
+            float peakLean=0,openWeight=0,hookWeight=0;
+            float lowestHead=float.PositiveInfinity,highestHead=float.NegativeInfinity;
+            var openHands=new[]{visual.Body.sharedMesh.GetBlendShapeIndex("OpenL"),visual.Body.sharedMesh.GetBlendShapeIndex("OpenR")};
+            var hookHands=new[]{visual.Body.sharedMesh.GetBlendShapeIndex("HookL"),visual.Body.sharedMesh.GetBlendShapeIndex("HookR")};
+            bool closingReach=false,enteredStrike=false,playedStrike=false;
+            Vector3 windupStart=Vector3.zero;float plantTravel=0,impactClockError=float.PositiveInfinity;
+            bool record=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-mwCaptureHunt")>=0;
+            float savedCapture=Time.captureDeltaTime,began=Time.time;
+            float deadline=Time.realtimeSinceStartup+(record?90:12);
+            bool held=false;int contacts=0,pairs=0;float drift=0,peak=0;
             Vector3 anchor=Vector3.zero;
-            while(enemy!=null&&Time.realtimeSinceStartup<until&&(contacts<4||pairs<6))
+            // Keep the knight's near shoulder at frame left. A fixed lens
+            // aimed down the lane shows the distance closing through contact.
+            var lane=Vector3.ProjectOnPlane(start.position-end.position,Vector3.up).normalized;
+            var shoulderEye=target-lane*2.10f+Vector3.Cross(Vector3.up,lane)*1.15f+Vector3.up*1.80f;
+            var shoulderAim=target+lane*2.55f+Vector3.up*.91f;
+            if(record)Time.captureDeltaTime=1f/30;
+            try
             {
-                lateCheck=()=>{
-                    var state=anim.GetCurrentAnimatorStateInfo(0);
-                    float phase=Mathf.Repeat(state.normalizedTime-RevenantAsset.LeftContactPhase,1);
-                    bool down=enemy.GaitSpeed>=visual.Form.compactSpeed&&state.IsName("Locomotion")&&!anim.IsInTransition(0)&&phase>.025f&&phase<.255f;
-                    if(down&&!held){contacts++;anchor=ball.position;}
-                    if(down&&held){pairs++;drift=Mathf.Max(drift,Vector3.ProjectOnPlane(ball.position-anchor,Vector3.up).magnitude);}
-                    peak=Mathf.Max(peak,enemy.GaitSpeed);held=down;
-                };
-                yield return null;
+                while(enemy!=null&&Time.time-began<8&&Time.realtimeSinceStartup<deadline&&!playedStrike)
+                {
+                    lateCheck=()=>{
+                        var state=anim.GetCurrentAnimatorStateInfo(0);
+                        if(enemy.IsAttacking)
+                        {
+                            if(!enteredStrike){enteredStrike=true;windupStart=enemy.transform.position;}
+                            plantTravel=Mathf.Max(plantTravel,Vector3.ProjectOnPlane(enemy.transform.position-windupStart,Vector3.up).magnitude);
+                            float clipClock=enemy.AttackElapsed*enemy.AttackSpeed;
+                            if(state.IsName("Attack")&&!anim.IsInTransition(0)&&clipClock>=enemy.Stats.windup)
+                            {
+                                float playedTime=state.normalizedTime*visual.Form.attacks[enemy.AttackStyle].length;
+                                impactClockError=Mathf.Min(impactClockError,Mathf.Abs(playedTime-clipClock));
+                                playedStrike=clipClock>enemy.Stats.windup+.10f;
+                            }
+                        }
+                        var step=RevenantAsset.FootAt(visual.Form.type,0,state.normalizedTime);
+                        bool down=enemy.GaitSpeed>=visual.Form.compactSpeed&&state.IsName("Locomotion")&&!anim.IsInTransition(0)&&step.elapsed>.025f&&step.elapsed<step.support-.055f;
+                        if(down&&!held){contacts++;anchor=ball.position;}
+                        if(down&&held){pairs++;drift=Mathf.Max(drift,Vector3.ProjectOnPlane(ball.position-anchor,Vector3.up).magnitude);}
+                        peak=Mathf.Max(peak,enemy.GaitSpeed);held=down;
+                        var toward=knight.transform.position+Vector3.up*1.32f-shoulder.position;
+                        if(enemy.PursuingKnight&&enemy.GaitSpeed>=visual.Form.compactSpeed)
+                        {
+                            if(state.IsName("Locomotion")&&!anim.IsInTransition(0))
+                            {
+                                float height=(head.position.y-enemy.transform.position.y-visual.Grounding.BodyOffset)/enemy.transform.lossyScale.y;
+                                lowestHead=Mathf.Min(lowestHead,height);highestHead=Mathf.Max(highestHead,height);
+                            }
+                            for(int side=0;side<2;side++)
+                            {
+                                openWeight=Mathf.Max(openWeight,visual.Body.GetBlendShapeWeight(openHands[side]));
+                                hookWeight=Mathf.Max(hookWeight,visual.Body.GetBlendShapeWeight(hookHands[side]));
+                            }
+                            var spineAxis=enemy.transform.InverseTransformDirection(neck.position-lowSpine.position);
+                            peakLean=Mathf.Max(peakLean,Mathf.Atan2(spineAxis.z,spineAxis.y)*Mathf.Rad2Deg);
+                        }
+                        var eye=knight.transform.position+Vector3.up*1.48f+approach*.32f+
+                            Vector3.Cross(Vector3.up,approach)*1.15f;
+                        if(record)
+                        {
+                            int millis=Mathf.RoundToInt((Time.time-began)*1000);
+                            CaptureFrom("hunt-frame-"+millis.ToString("D6"),shoulderEye,shoulderAim);
+                            var side=enemy.transform.position+Vector3.Cross(Vector3.up,approach)*3.7f;
+                            CaptureFrom("hunt-profile-"+millis.ToString("D6"),side+Vector3.up*1.02f,
+                                enemy.transform.position+Vector3.up*.90f);
+                        }
+                        float handReach=Mathf.Max(Vector3.Dot(visual.SwordHand.position-shoulder.position,toward.normalized),
+                            Vector3.Dot(visual.ShieldHand.position-otherShoulder.position,toward.normalized));
+                        if(!closingReach&&enemy.PursuingKnight&&enemy.GaitSpeed>=visual.Form.compactSpeed&&
+                            toward.magnitude<enemy.Stats.attackRange+1f&&handReach>.30f)
+                        {
+                            closingReach=true;
+                            CaptureFrom("walker-closing-chase",eye,enemy.transform.position+Vector3.up*.98f);
+                        }
+                    };
+                    yield return null;
+                }
             }
-            lateCheck=null;
+            finally{lateCheck=null;Time.captureDeltaTime=savedCapture;}
             Check(contacts>=2&&pairs>=2&&peak>=visual.Form.compactSpeed&&drift<.05f,
                 $"live NavMesh chase reaches {peak:F2} m/s, {contacts} forefoot plants drift at most {drift*100:F1} cm");
+            Check(closingReach,"pursuing Walker reaches toward the knight before attack range");
+            Check(highestHead>lowestHead&&highestHead-lowestHead<.12f,
+                $"live Walker head moves {(highestHead-lowestHead)*100:F1} cm vertically above the travelling root");
+            Check(openWeight>=65&&hookWeight>40,$"live pursuit opens the fingers to {openWeight:F0}% and hooks them to {hookWeight:F0}%");
+            Check(peak*enemy.transform.lossyScale.z<knight.walkSpeed,
+                $"Walker chase stays below the knight's {knight.walkSpeed:F2} m/s default pace");
+            Check(peakLean>19f&&peakLean<38f,$"live Walker drives its torso into pursuit (peak {peakLean:F1} degrees)");
+            Check(playedStrike&&plantTravel>.18f&&plantTravel<.70f,
+                $"Walker carries its final running step {plantTravel:F2} m into a visible melee strike");
+            Check(impactClockError<.085f,$"Walker attack clip and hit clock agree within {impactClockError:F3} s at contact");
             Destroy(enemy.gameObject);yield return null;yield break;
         }
         Check(false,"village has an unobstructed ten-metre chase lane");
@@ -1256,6 +1336,10 @@ public partial class SmokeTestDriver : MonoBehaviour
         var origin=root.position;float scale=root.lossyScale.z;
         var toes=new[]{visual.Body.bones.First(b=>b.name=="Base HumanLLegDigit11"),
             visual.Body.bones.First(b=>b.name=="Base HumanRDigit11")};
+        var shoulders=new[]{visual.Body.bones.First(b=>b.name=="Base HumanLArmUpperarm"),
+            visual.Body.bones.First(b=>b.name=="Base HumanRArmUpperarm")};
+        var hands=new[]{visual.ShieldHand,visual.SwordHand};
+        float maxHandWidth=0,minHandZ=float.PositiveInfinity,maxHandZ=float.NegativeInfinity;
         const float dt=1f/90f;
         foreach(float speed in new[]{form.compactSpeed,(form.compactSpeed+form.runSpeed)*.5f,form.runSpeed*1.25f})
         {
@@ -1269,17 +1353,26 @@ public partial class SmokeTestDriver : MonoBehaviour
                 float time=anim.GetCurrentAnimatorStateInfo(0).normalizedTime;
                 for(int leg=0;leg<2;leg++)
                 {
-                    float phase=Mathf.Repeat(time-RevenantAsset.LeftContactPhase+leg*.5f,1);
-                    bool down=phase>.025f&&phase<RevenantAsset.ContactDuration-.025f;
+                    var step=RevenantAsset.FootAt(form.type,leg,time);
+                    bool down=step.elapsed>.025f&&step.elapsed<step.support-.025f;
                     var ball=toes[leg].position;
                     if(down&&!wasDown[leg]){anchors[leg]=ball;plants++;}
                     if(down)worst=Mathf.Max(worst,Vector3.ProjectOnPlane(ball-anchors[leg],Vector3.up).magnitude);
                     wasDown[leg]=down;
                 }
+                for(int side=0;side<2;side++)
+                {
+                    var offset=root.InverseTransformVector(hands[side].position-shoulders[side].position);
+                    maxHandWidth=Mathf.Max(maxHandWidth,Mathf.Abs(offset.x));
+                    minHandZ=Mathf.Min(minHandZ,offset.z);maxHandZ=Mathf.Max(maxHandZ,offset.z);
+                }
             }
             Check(plants>=4&&worst<.025f*scale,$"{form.type} planted forefoot drifts {worst*100:F1} cm at {speed*scale:F2} m/s");
         }
         root.position=origin;enemy.SyncLocomotion(dt);enemy.SyncLocomotion(dt);
+        if(!RevenantVisual.Armed(form.type))
+            Check(maxHandWidth<.24f&&minHandZ<-.12f&&maxHandZ>.19f,
+                $"{form.type} pulls an elbow back and casts a hand downrange (wrist travel {minHandZ:F2} to {maxHandZ:F2} m, width {maxHandWidth:F2} m)");
         Check(anim.GetFloat("Speed")==0,form.type+" stops stepping when travel stops");
     }
 
@@ -1318,6 +1411,11 @@ public partial class SmokeTestDriver : MonoBehaviour
                         kind+" uses the new generic skeletal clips without humanoid retarget conflicts");
                     var anim=e.GetComponent<Animator>();anim.cullingMode=AnimatorCullingMode.AlwaysAnimate;
                     ReviewSprintTravel(e,visual,anim);
+                    var nav=e.GetComponent<UnityEngine.AI.NavMeshAgent>();
+                    type.GetMethod("Chase",flags).Invoke(e,new object[]{player.transform.position,20f});
+                    Check(Mathf.Abs(nav.speed-ZombieTypes.TravelLimit(player))<.001f&&nav.speed<player.walkSpeed,
+                        $"{kind} amplified pursuit is capped at {nav.speed:F2} m/s");
+                    nav.isStopped=true;
                     var foot=visual.Body.bones.First(b=>b.name=="Base HumanRFoot");var arm=visual.SwordHand;var pelvis=visual.Body.bones.First(b=>b.name=="Base HumanPelvis");
                     anim.SetFloat("Speed",3.8f);anim.SetFloat("MoveMul",1);anim.Play("Locomotion",0,0);anim.Update(0);
                     var footBefore=e.transform.InverseTransformPoint(foot.position);float footTravel=0;
@@ -1328,9 +1426,9 @@ public partial class SmokeTestDriver : MonoBehaviour
                     float forwardStep=-1,backStep=1,forwardReach=0,backReach=0;
                     int footPasses=0;float previousStep=0;
                     anim.SetFloat("Speed",Mathf.Lerp(visual.Form.walkSpeed,visual.Form.runSpeed,.65f));
-                    for(int phase=0;phase<=32;phase++)
+                    for(int phase=0;phase<=64;phase++)
                     {
-                        anim.Play("Locomotion",0,phase/32f);anim.Update(0);
+                        anim.Play("Locomotion",0,phase/64f);anim.Update(0);
                         float step=Vector3.Dot(leftAnkle.position-foot.position,e.transform.forward);
                         float reach=Vector3.Dot(arm.position-shoulder.position,e.transform.forward);
                         if(phase>0&&step*previousStep<0)footPasses++;
@@ -1341,8 +1439,8 @@ public partial class SmokeTestDriver : MonoBehaviour
                             CaptureFrom("runner-chase",e.transform.position+e.transform.forward*3f+e.transform.right*2f+Vector3.up*1.45f,
                                 e.transform.position+Vector3.up*.9f);
                     }
-                    Check(footPasses==2&&forwardReach-backReach>.09f*e.transform.localScale.y,
-                        kind+" blends walk and run into one full stride with opposite arm swing");
+                    Check(footPasses==4&&forwardReach-backReach>.09f*e.transform.localScale.y,
+                        $"{kind} blended pursuit has {footPasses} foot exchanges and {(forwardReach-backReach)*100:F1} cm of opposite-arm travel");
                     anim.SetFloat("AttackStyle",0);anim.SetTrigger("attack");anim.Update(0);var armBefore=e.transform.InverseTransformPoint(arm.position);float armTravel=0;
                     for(int sample=0;sample<4;sample++){yield return Wait(.06f);armTravel=Mathf.Max(armTravel,Vector3.Distance(armBefore,e.transform.InverseTransformPoint(arm.position)));}
                     Check(armTravel>.015f,kind+" attack actually moves arm bones in Play mode");
@@ -1612,20 +1710,29 @@ public partial class SmokeTestDriver : MonoBehaviour
             Check(fixture.Stats.windup<=.24f&&fixture.Stats.cooldown<.8f,"Runner has a short committed strike and recovery cycle");
             Place(false,4);Field(fixture,"runnerSide",0);Field(fixture,"runnerDecisionAt",0f);Field(fixture,"runnerSideUntil",0f);
             health.InvulnerableUntil=float.PositiveInfinity;fixture.enabled=true;
-            float capture=Time.captureDeltaTime,firstRear=-1,firstStrike=-1;
+            float capture=Time.captureDeltaTime,firstRear=-1,firstStrike=-1,peakTravel=0;
+            bool record=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-mwCaptureHunt")>=0;
             try
             {
                 Time.captureDeltaTime=1f/60;float began=Time.time;
                 for(int frame=0;frame<300;frame++)
                 {
                     if(firstRear<0&&EnemyController.InRunnerRearArc(fixture.transform.position,player.transform.position,player.transform.forward))firstRear=Time.time-began;
+                    peakTravel=Mathf.Max(peakTravel,agent.velocity.magnitude);
                     if(State(fixture)=="Attack"){firstStrike=Time.time-began;break;}
+                    if(record&&frame%2==0)
+                    {
+                        var eye=player.transform.position+player.transform.right*5.4f-player.transform.forward*2.6f+Vector3.up*2.15f;
+                        var target=Vector3.Lerp(player.transform.position,fixture.transform.position,.65f)+Vector3.up*.94f;
+                        CaptureFrom("flank-frame-"+frame.ToString("D4"),eye,target);
+                    }
                     yield return null;
                 }
             }
             finally{Time.captureDeltaTime=capture;fixture.enabled=false;agent.isStopped=true;}
             Check(firstRear>=0&&firstRear<4,$"Runner reaches the rear promptly from a frontal approach ({firstRear:F2} s)");
             Check(firstStrike>=0&&firstStrike<5,$"Runner follows the flank with a committed attack ({firstStrike:F2} s)");
+            Check(peakTravel>2&&peakTravel<player.walkSpeed,$"flanking Runner peaks at {peakTravel:F2} m/s below the knight's default pace");
             Place(true,1.2f);Call(fixture,"BeginAttack");Field(fixture,"stateTimer",.06f);Call(fixture,"UpdateAttack");
             Check(!agent.isStopped,"Runner closes distance during the early strike windup");
             Field(fixture,"hitDealt",true);Field(fixture,"stateTimer",fixture.Stats.windup+.181f);Call(fixture,"UpdateAttack");
@@ -1773,7 +1880,9 @@ public partial class SmokeTestDriver : MonoBehaviour
                 if (enemy != null)
                     foreach (var renderer in enemy.GetComponentsInChildren<Renderer>())
                         if (renderer.enabled) { hidden.Add(renderer); renderer.enabled = false; }
-        int width=name.StartsWith("motion_")?640:1920, height=name.StartsWith("motion_")?640:1080;
+        bool chaseFrame=name.StartsWith("hunt-frame-")||name.StartsWith("hunt-profile-")||name.StartsWith("flank-frame-");
+        int width=chaseFrame?768:name.StartsWith("motion_")?640:1920;
+        int height=chaseFrame?432:name.StartsWith("motion_")?640:1080;
         var rt = new RenderTexture(width,height,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB) { antiAliasing = 4 };
         cam.targetTexture = rt;
         cam.Render();

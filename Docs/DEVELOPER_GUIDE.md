@@ -108,6 +108,24 @@ retches, Bloaters have four fuse poses, and each armed form has four sword
 motions. AI selects a different style from the previous strike and rolls a speed
 for both the Animator and the attack clock. Blade contact windows are sampled
 in clip seconds. The Runner uses a tighter speed range for its rear-only lunge.
+Zombie ground travel tops out at 96% of the warrior's configured default
+movement speed, including flanks, charges, gate rushes and wave modifiers.
+The village uses 3.4 m/s for the warrior, giving zombies a 3.264 m/s ceiling.
+Each form's full pursuit clip covers its base chase distance per cycle. The
+four-footfall pursuit retargets two accelerating CMU BVH takes offline in
+`RevenantPursuitCapture`. Landing and release markers map the captured arm,
+ankle and torso motion to each body type. The clip baker,
+terrain grounding and drift tests read the same footfall times from
+`RevenantAsset.FootAt`. Compact and full pursuit use matching foot contacts.
+The pursuit clips fit the planted angle to each model's heel and forefoot.
+The baker fits the pelvis height to the longest extension in each run. The
+roster review checks head and hip travel, peak clearance under both soles,
+loaded heel contact and toe-off. Free hands open and hook with the arm stroke on all three
+mesh LODs. The Blender hand sculpts transfer through `RevenantHandShapes`.
+At grabbing distance the near-field pursuit layer opens one hand toward the knight.
+A Walker closing at a run carries its last step through 0.24 seconds of windup.
+The attack clip takes over at the corresponding clip time. The live sprint
+review follows this transition through contact.
 Grounding and recoil apply only to a freshly evaluated animation pose; paused,
 disabled or culled rigs cannot accumulate additive transforms. See the
 [appearance and motion review](validation/2026-11-17-revenant-horror.md) for
@@ -123,8 +141,9 @@ contacts. Dead enemies disable those volumes.
 Rebuild with Blender's `Tools/ArtPipeline/revenants.py`, then Unity's
 `RevenantBuilder.BuildAndSmoke`, then Blender's `revenant_actions.py`. See
 [the source notes](../ArtSource/Revenants/README.md) for commands, material behavior,
-hand-frame conventions and validation. The shader uses matte diffuse lighting;
-the body does not emit a glowing damage flash.
+hand-frame conventions and validation. The Built-in Standard Specular shader
+uses a shared cavity and smoothness atlas for garment and equipment response.
+The four skin palettes share a tangent-space normal map baked on the body.
 
 ## Common tasks
 

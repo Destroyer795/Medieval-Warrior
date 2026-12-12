@@ -2,14 +2,14 @@
 
 `Revenants.blend` contains eight editable, rigged undead characters. The game
 ships their Unity meshes and animations, so playing or building does not require
-Blender. The original zombie pack supplies the authoring skeleton and source body
-motions. Its visible meshes and materials are replaced, and its humanoid motions
-are evaluated offline into the new generic clips.
+Blender. The original zombie pack supplies the skeleton and the idle, walk,
+strike and fall sources. The pursuit uses two captured runs from Carnegie
+Mellon. The editor bakes these performances onto the game rigs.
 
 | Form | Model and role |
 |---|---|
 | Walker | Long, belted wool tunic, fitted sleeves, hose and leather turnshoes. A work apron and shoulder hood vary independently at spawn. |
-| Runner | Short, vented tunic and shorter sleeves over hose. A forward-set chest and low alternating hands give the flank attack a distinct silhouette. |
+| Runner | Short, vented tunic and shorter sleeves over hose. It drives its elbows back during pursuit and attacks the knight from behind. |
 | Brute | Broader torso, layered shoulder armor and anatomical bracers; charges and slams. |
 | Spitter | Gaunt body, distended infected throat, hunched gait and a bile-expulsion animation. |
 | Bloater | Asymmetric distended abdomen and infected skin; keeps its proximity/death explosion. |
@@ -25,6 +25,13 @@ already retained there. Silhouette changes, tissue damage, skin variation,
 clothing, armor, swords, shields and the crown are authored in Blender by the
 reproducible pipeline in `Tools/ArtPipeline/revenants.py`.
 
+The posterior torso fills out between the belt and the lower ribs. The breeches
+follow the lower seat, and the top of each gored skirt shares weight with the
+lower spine. In locomotion the baker distributes the forward lean across two
+spinal segments. Guards and attacks release excess lower-back extension while
+preserving ribcage orientation for the hand and weapon poses.
+[Matched Runner profile at the same point in the stride](Back-profile.png)
+
 Palms, thumbs, knuckles, nail beds, ears, feet and facial features retain anatomical
 topology. Finger poses are fitted at their native joints. A blend at the wrist
 joins each grip to its forearm without rotating or replacing the forearm surface.
@@ -32,8 +39,10 @@ The hand frame is reconstructed from this skeleton's index/little MCP positions
 and wrist-to-knuckle direction. The MakeHuman hands are mirrored to match Unity's
 side convention. The anatomical dorsal axis is independent of the weapon
 mounting plane. Relaxed wrists face inward and roll with individual attacks.
-The power grip surrounds the handle inside the palm. Free hands curl progressively
-from index to little finger. Finger poses remain fixed during each form's combat animations.
+The power grip surrounds the handle inside the palm. In pursuit, bare hands alternate
+between two anatomical sculpts. The index extends farther than the little finger,
+the thumb opens away from the palm, and the knuckles fold on the backswing.
+Both sculpts are present on all three body LODs and editable on the Blender hands.
 
 Chest, waist, pelvis, arm and leg volume vary independently. The Runner is gaunt,
 the Brute is muscular, the Bloater has a distended abdomen, and the armored forms
@@ -53,10 +62,15 @@ The ragged jerkins have curved neck openings and bounded tears. Flat leather
 baldrics share the torso's weights. Armored footwear uses a closed shoe last,
 heel and welted sole, so individual toes do not show through the leather.
 
-Four shared skin materials use four detailed 2048px anatomical UV albedos and a
-skin normal map, plus a shared equipment atlas. Diffuse lighting gives skin,
-cloth, oxidized armor and hair a matte finish. Hits briefly darken the surface
-without adding glowing emission. Vertex colors add regional decay and form-specific coloration.
+Four shared skin materials use 2048px anatomical UV albedos. Blender bakes the
+mottling and broken capillaries in object space, along with a shared tangent
+normal map for pores and dry folds. The equipment atlas carries wool weave,
+compressed leather grain, oak growth rings and localized metal corrosion.
+The Built-in Standard Specular surface shader reads metal coverage from red,
+cavity visibility from green and smoothness from alpha. Wool and skin have a
+subdued response. Exposed iron has a broader highlight than the pitted areas.
+Hair cards retain their separate strand-coverage pass. Vertex colors add
+regional decay and form-specific coloration.
 The shader samples each surface tile independently. Armor, skin, eyes, linen,
 leather and wood stay in **one skinned draw per enemy**. Each form has two reduced
 Blender distance meshes, at roughly 42% and 16% of the authored triangle count.
@@ -123,11 +137,13 @@ Limb segments and four normalized influences fit the body to the skeleton.
   use four sword attacks. Spitters have three retches and Bloaters have four
   fuse poses. Windups and torso turns vary by strike. Hermite paths carry
   continuous velocity through contact and into recovery.
-- Idle/guard, walk, compact run and extended sprint for each form. Both running
-  strides have the same contact timing. A bent supporting knee takes the weight,
-  the heel lifts at push-off, and the opposite knee drives up through flight.
-  The Runner completes a stride in 0.55 seconds, the heavy forms in 0.69 seconds
-  and the others in 0.61 seconds at their authored speeds.
+- Idle/guard, walk, compact run and extended sprint for each form. A slow
+  shamble skims one foot and delays the weak-side hand. The chase switches to
+  two recorded accelerating runs from Carnegie Mellon. The hips drive forward,
+  the trailing knee folds high and the elbows drive past the ribs. Bare hands
+  cast forward and curl back. Heavy enemies carry the effort lower, the Spitter
+  protects one side and armed forms secure their equipment through the stride.
+  [Pursuit capture sources](Pursuit/README.md)
 - Two shared authored falls, forward and backward, preserving joint articulation.
 
 Runtime curves are reduced after baking with 120Hz comparisons to the dense
@@ -135,19 +151,27 @@ generic pose (1mm position / 0.2-degree rotation limits). Names, GUIDs and conta
 timings are retained. `animation-budget.json` records the key counts and errors.
 `Assets/Resources/Revenants/Preload.json` lists individual meshes/clips for small
 asynchronous loading batches, preventing a cold roster load on the first spawn.
-The editable Blender actions retain their dense keys.
+The Blender actions receive every other pose from the 60 Hz bake, plus the
+final pose of each clip. Each sample becomes an editable key at its original
+time on Blender's 30 fps timeline.
 
-The capture stage evaluates the source humanoid Avatar with Playables at 60Hz,
-then bakes ordinary bone position and rotation curves. Weapon grips and combat
-timing are layered onto that motion. Walking soles are corrected against the
-actual skinned mesh. Each run plants the ball of the foot for 32% of a stride.
+The walk, idle, attack and fall sources are evaluated with Playables at 60 Hz.
+For a chase bake, the editor reads both 120 Hz BVHs, mirrors their right-foot
+starts, and joins the two performances through a weighted landing. Recorded
+shoulder and pelvic rotation, arm and thigh directions, forefoot travel and
+ankle pitch drive the deformation rig. Each planted foot carries weight for
+65% to 76% of the interval to the opposite touchdown, according to the form.
+The baker fits a working pelvis height to the longest extension in each clip.
+It fits the loaded angle to the actual heel and ball of each bare foot or boot.
 Its backwards travel during contact equals the root's forward travel. The brain
 reads horizontal displacement after navigation, crowd collision and scripted
 movement, then accounts for character scale. Zombies lengthen their stride
 between the two runs and increase cadence above the extended sprint's authored
 speed. At close range the grounding solver also holds the planted forefoot in
 world space while steering. The trailing foot releases before swing. Far meshes
-use the baked plants without the additional leg solve.
+use the baked plants without the additional leg solve. The extended clip is
+calibrated to the individual form's base pursuit speed and body scale. The compact
+clip covers 64% of that distance per cycle.
 
 Each attack picks a different style from the previous attack and rolls its
 playback speed. The Animator and brain advance at that rate through the authored
@@ -165,8 +189,26 @@ The `.blend` stores 82 rig actions, including the shared falls on each rig. The
 source audit samples idle, walk, run, attack and death playback against Unity's
 exported joint frames. The scene range includes the entire longest action.
 
-Watch the Runner, Brute and Bulwark at the authored stride cadence in the
+During pursuit the nearby rig follows the knight with its gaze. Both elbows
+complete their captured strokes until an unarmed melee enemy reaches grabbing
+distance. At that point one hand opens toward the knight. A Walker aims for
+striking distance on the near side of the knight. In a clear lane it finishes
+its last braking step during the first 0.24 seconds of the
+windup, then blends into its selected strike at the elapsed clip time. A
+stationary Walker goes straight into the strike. Contact distance, facing and
+line of sight still govern damage.
+
+Watch a live village approach, a Runner flank and a matched-camera comparison in the
 [Unity chase preview](Chase-preview.mp4).
+
+The movement references informed the use of short, localized twitches and
+contrasting performances within the horde. The poses are authored on the
+game's own rigs. [Naughty Dog on animating infected](https://www.naughtydog.com/blog/the_last_of_us_part_i_hbo_tv_show_clickers)
+and [Park Jae-in on choreographing zombie performers](https://www.koreanfilm.or.kr/eng/news/interview.jsp?blbdComCd=601019&mode=INTERVIEW_VIEW&seq=247).
+
+The contact, absorption and flight phases follow [Novacheck's running biomechanics review](https://www.sciencedirect.com/science/article/pii/S0966636297000386).
+The different upper-body performances draw on [Wētā's infected horde animation breakdown](https://beforesandafters.com/2025/07/02/how-weta-fx-crafted-a-horde-of-infected-for-season-2-of-the-last-of-us/)
+and [Yeon Sang-ho on directing the infected in *Train to Busan*](https://nofilmschool.com/2016/05/how-visual-master-re-animated-zombie-genre-train-busan).
 
 Saved views: [roster](Preview.png), [back and trouser fit](Back-preview.png),
 [groom](Hair-preview.png), [modeled injury](Injury-preview.png),
@@ -220,8 +262,21 @@ Run these from the project root, using Blender 4.5 LTS and Unity 6000.3:
    then `--background --python-exit-code 1 --python Tools/ArtPipeline/revenant_wardrobe.py`.
    The second command refits the garments, saves the compressed editable master
    and appends weighted panels to each body LOD. It can be repeated on its own.
-   To refresh only the cloth swatches, run `python Tools/ArtPipeline/revenant_textiles.py`
-   with NumPy and Pillow installed.
+   For a materials-only pass, run these from the repository root with NumPy
+   and Pillow installed for the atlas step:
+
+   ```shell
+   python Tools/ArtPipeline/revenant_textiles.py
+   blender --background --python-exit-code 1 --python Tools/ArtPipeline/revenants.py -- --skin-only
+   blender --background --python-exit-code 1 --python Tools/ArtPipeline/revenant_actions.py -- --materials-only
+   ```
+
+   Run **Medieval Warrior > Revenants > Refresh textures and review** in Unity.
+   It imports albedos as sRGB, normals as native normal maps and the packed
+   surface channels as linear data. All use trilinear mip filtering and 4×
+   anisotropic filtering. [Matched Unity renders](Material-comparison.jpg)
+   To regenerate only the anatomical hand samples used by both editors, run
+   `blender --background --python Tools/ArtPipeline/revenants.py -- --hand-poses-only`.
 3. Run **Revenants > Import Blender roster** (`RevenantBuilder.Build`). This
    imports all three mesh levels, PBR textures, controllers and clips, and updates
 the spawn prefab and gameplay scene reference. Mesh regeneration explicitly uploads

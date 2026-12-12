@@ -34,7 +34,8 @@ Details: [character and Blender pipeline](ArtSource/Marchwarden/README.md),
 [Runner behavior](Docs/RunnerBehavior.md), [damage continuity](Docs/DamageContinuity.md),
 [acid and grips](Docs/AcidAndGrips.md).
 
-The undead pursue with distinct chase cycles. Civilian Walkers and Runners
+The undead pursue with two captured sprint strides retargeted to each body type. A charging
+Walker reaches on its last step and carries its momentum into the strike. Civilian Walkers and Runners
 wear belted wool tunics, hose and turnshoes, with optional work aprons and
 shoulder hoods. Armored fighters wear mail collars and the Swordsman and
 Bulwark have riveted, textile-covered coats of plates.
@@ -354,6 +355,7 @@ remain ignored; selected screenshots and verification reports are kept under `Do
 - UI art, sound effects, music, trees, rocks and props: generated for this project.
 - Warrior and equipment: **Marchwarden** armor and kit, authored in Blender from the user's references; anatomical head and hands adapted from MakeHuman's CC0 base, with the source and license retained in [Anatomy](ArtSource/Marchwarden/Anatomy/README.md).
   Editable source and regeneration: [ArtSource/Marchwarden](ArtSource/Marchwarden/README.md).
-- Zombie models and equipment: **Revenants**, authored in Blender using that CC0 anatomical base, with generic animation clips, anatomical skin maps and a shared equipment PBR atlas. [Source and rebuild instructions](ArtSource/Revenants/README.md). The original Free Zombie pack supplies the skeleton and source body motions, captured and adapted offline.
+- Zombie models and equipment: **Revenants**, authored in Blender using that CC0 anatomical base, with generic animation clips, anatomical skin maps and a shared equipment PBR atlas. [Source and rebuild instructions](ArtSource/Revenants/README.md). The original Free Zombie pack supplies the skeleton and source walks, attacks and falls.
+- Zombie pursuit uses runs from the Carnegie Mellon University Graphics Lab Motion Capture Database, funded by NSF EIA-0196217. Bruce Hahne converted the BVHs. [Capture credits and source files](ArtSource/Revenants/Pursuit/README.md)
 
 Project code is MIT licensed – see `LICENSE`. Third-party assets retain their own licences.
